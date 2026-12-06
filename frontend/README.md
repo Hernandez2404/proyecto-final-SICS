@@ -36,6 +36,33 @@ el servidor de desarrollo: el build de producción no lo incluye.
   indexadas del chat, reacciona a lo que se escribe e ilumina las fuentes citadas.
 - Se respeta `prefers-reduced-motion`.
 
+## Espacio vectorial (explorador 3D)
+
+Se abre desde el encabezado del chat (icono de órbita). Consume las rutas descritas en
+`docs/VECTOR_SPACE_BACKEND_PLAN.md`; mientras el backend no las publique, la vista muestra
+"aún no disponible". En `npm run dev:mock` están simuladas.
+
+- **Escena** (`src/components/vector/VectorScene.js`, Three.js, chunk aparte que se descarga
+  solo al abrir la vista):
+  - un punto por fragmento, con su posición PCA del backend;
+  - las constelaciones de cada fuente, con su nebulosa;
+  - el cubo de referencia y los ejes PC1, PC2 y PC3 con la varianza que conserva cada uno.
+- **Tiempo real:** consulta `GET /vector-space` cada 5 s con `If-None-Match`; si el índice
+  cambió, cada punto se anima de su posición anterior a la nueva (clave `chunk_id`).
+- **Búsqueda en vivo:** `POST /vector-space/probe`, sin LLM, con 600 ms de espera y un mínimo
+  de 3 caracteres. Dibuja la consulta y líneas hacia sus top-k, con el mismo código de color
+  semántico/léxico que las citas. Se puede desactivar el modo en vivo para ahorrar cuota de
+  Gemini.
+- **Detalle:** texto, líneas, mapa de calor de los 3072 valores del vector, vecinos y
+  "Ver en la fuente" (abre la previsualización con esas líneas resaltadas).
+- **Última respuesta:** marca con anillo menta los fragmentos que citó y ubica su pregunta.
+- **Colores por fuente:** azul, magenta y verde. Es el único trío, de los tonos que no chocan
+  con violeta, ámbar o coral, que pasa la validación de daltonismo para dispersión (todos los
+  pares) en ambos temas. A partir de la cuarta fuente se usa gris, y un color sigue a su fuente
+  aunque otras se borren.
+- **Accesibilidad:** vista de tabla equivalente, etiquetas directas por fuente (hasta 4) y
+  leyenda con ocultar o aislar.
+
 ## Estructura
 
 ```

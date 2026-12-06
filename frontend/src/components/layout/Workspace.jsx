@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { LoaderCircle, Menu, Plus } from "lucide-react";
 import { api } from "../../lib/api.js";
 import { useAuth } from "../../lib/auth.jsx";
@@ -13,6 +14,19 @@ import { ChatPanel } from "../chat/ChatPanel.jsx";
 import { RightPanel } from "./RightPanel.jsx";
 
 const ACTIVE_KEY = "sics_rag_active_chat";
+
+// El explorador 3D (Three.js) se descarga solo al abrirlo.
+const VectorSpaceView = lazy(() => import("../vector/VectorSpaceView.jsx"));
+
+function VectorSpaceFallback() {
+  return createPortal(
+    <div className="fixed inset-0 z-[120] flex flex-col items-center justify-center gap-4 bg-void" role="status">
+      <LogoMark className="size-12" animated />
+      <p className="text-shimmer text-sm font-medium">Cargando el motor 3D</p>
+    </div>,
+    document.body,
+  );
+}
 
 function readActive() {
   try {
@@ -76,6 +90,7 @@ export function Workspace() {
   // Fuentes del chat activo, compartidas entre el panel derecho y el fondo 3D del chat.
   const [sourceList, setSourceList] = useState({ chatId: null, list: null });
   const onSourceList = useCallback((chatId, list) => setSourceList({ chatId, list }), []);
+  const [vectorOpen, setVectorOpen] = useState(false);
 
   const refreshChats = useCallback(
     async ({ silent = false } = {}) => {
@@ -197,7 +212,8 @@ export function Workspace() {
   );
 
   return (
-    <div className="flex h-dvh animate-fade-in overflow-hidden bg-void">
+    <>
+    <div className="flex h-dvh animate-fade-in overflow-hidden bg-void" inert={vectorOpen}>
       {/* Columna izquierda: fija en escritorio, cajon en movil. */}
       <div
         className={cn(
@@ -224,6 +240,7 @@ export function Workspace() {
             showSidebarButton={!isLg}
             showPanelButton={!isXl}
             sources={sourceList.chatId === activeChat.id ? sourceList.list : null}
+            onOpenVectorSpace={() => setVectorOpen(true)}
           />
         ) : (
           <NoChat onCreate={createChat} creating={creating} onOpenSidebar={() => setSidebarOpen(true)} showSidebarButton={!isLg} />
@@ -261,5 +278,17 @@ export function Workspace() {
         )}
       />
     </div>
+
+    {vectorOpen && activeChat && (
+      <Suspense fallback={<VectorSpaceFallback />}>
+        <VectorSpaceView
+          key={activeChat.id}
+          chat={activeChat}
+          sources={sourceList.chatId === activeChat.id ? sourceList.list : null}
+          onClose={() => setVectorOpen(false)}
+        />
+      </Suspense>
+    )}
+    </>
   );
 }

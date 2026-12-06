@@ -258,6 +258,11 @@ Simula la recuperación de una consulta **sin llamar al LLM y sin guardar nada**
   así que **no hay segunda llamada a Gemini**. Después se proyecta con la proyección en caché.
 - `lexical_only: true` cuando todas las puntuaciones léxicas son 0 y el ranking queda solo con la
   señal densa (misma regla que `retrieve_context`), o cuando el motor es mock.
+  - **Ojo, el nombre engaña:** son dos situaciones distintas. El frontend las distingue con
+    `embedding` de `GET /vector-space`:
+    - con embeddings, `lexical_only` significa "se ordenó solo por la señal semántica";
+    - con `embedding: null` (motor mock), significa "el motor solo tiene TF-IDF".
+  - Si en el futuro se renombra el campo, conviene separarlo en `dense_only` y `lexical_engine`.
 - **Costo:** cada consulta nueva consume una llamada de embeddings a Gemini. Por eso lleva el
   limitador de la sección 7.
 - Después de enviar un mensaje, el frontend llamará a `probe` con el mismo texto para ubicar la

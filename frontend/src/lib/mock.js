@@ -6,7 +6,7 @@
 // =============================================================================
 import { ApiError } from "./errors.js";
 
-const DB_KEY = "sics_rag_mock_db_v2";
+const DB_KEY = "sics_rag_mock_db_v3";
 
 const DEFAULT_CONFIG = {
   ingestion_mode: "script",
@@ -118,21 +118,169 @@ const TABULAR_SUMMARY = {
   ],
 };
 
-const SECTIONS = {
-  file: [
-    ["Capítulo 3. Política de reposición", "Las existencias se revisan cada 15 días calendario. Un producto entra en alerta de quiebre cuando su cobertura es menor a 5 días de venta media."],
-    ["3.2 Stock de seguridad", "El stock de seguridad se calcula como z por la desviación de la demanda por la raíz del tiempo de entrega."],
-    ["Capítulo 5. Auditoría", "Conteos cíclicos mensuales para productos clase A y conteo general al cierre de cada trimestre."],
-  ],
-  tabular: [
-    ["Resumen Estadístico", "Total de SKUs analizados: 450. Media de ventas_mes: 96,2 unidades; máximo 870 (SKU-014)."],
-    ["Productos con mayor rotación", "SKU-027 Módulo de memoria 16 GB: 642 ventas/mes con 12 unidades en stock."],
-  ],
-  url: [
-    ["Factores clave", "Escasez temporal de módulos DDR5 en el tercer trimestre y ciclos de renovación más cortos en universidades."],
-    ["Proyección", "Se espera que la presión sobre el inventario de memoria se mantenga durante el primer semestre de 2027."],
-  ],
-};
+// ---------------------------------------------------------------------------
+// Fragmentos simulados (deterministas por fuente) y espacio vectorial
+// Reproducen la forma de chunks.json del motor R2 para que citas, previsualizacion
+// y explorador 3D apunten a los mismos fragmentos y lineas.
+// ---------------------------------------------------------------------------
+function hashStr(str) {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+function seeded(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function gaussFrom(rng) {
+  const u = Math.max(rng(), 1e-9);
+  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * rng());
+}
+
+function unit3(seed, radius = 1) {
+  const r = seeded(seed);
+  const v = [gaussFrom(r), gaussFrom(r) * 0.8, gaussFrom(r)];
+  const n = Math.hypot(...v) || 1;
+  return v.map((x) => (x / n) * radius);
+}
+
+const chunkCache = new Map();
+
+function chunksFor(source) {
+  const key = `${source.id}:${source.chunk_count}`;
+  if (chunkCache.has(key)) return chunkCache.get(key);
+  const md = (db.markdown[source.id]?.markdown || `# ${source.original_name}\n\nSin contenido.`).split("\n");
+  // Lineas con su seccion y ruta de encabezados vigente
+  const lines = [];
+  const path = [];
+  md.forEach((text, idx) => {
+    const h = /^(#{1,4})\s+(.*)$/.exec(text);
+    if (h) {
+      path.length = h[1].length - 1;
+      path[h[1].length - 1] = h[2].trim();
+    }
+    if (text.trim() && !/^\|?\s*-{3,}/.test(text)) {
+      lines.push({ n: idx + 1, text, section: path[path.length - 1] || "Inicio", heading: path.filter(Boolean).join(" > ") || "Inicio" });
+    }
+  });
+  const rng = seeded(hashStr(source.id));
+  const center = unit3(hashStr(source.id), 0.8);
+  const count = Math.max(1, source.chunk_count || 1);
+  const out = [];
+  for (let i = 0; i < count; i++) {
+    const startIdx = lines.length ? Math.floor((i * lines.length) / count) % lines.length : 0;
+    const win = lines.slice(startIdx, startIdx + 2 + Math.floor(rng() * 3));
+    const first = win[0] || { n: 1, section: "Inicio", heading: "Inicio", text: source.original_name };
+    const last = win[win.length - 1] || first;
+    const text = win.map((l) => l.text.replace(/^#+\s*/, "").replace(/\*\*/g, "")).join("\n") || source.original_name;
+    // Subgrupos por seccion dentro de la constelacion del documento
+    const sub = unit3(hashStr(first.section), 0.11);
+    const jr = seeded(hashStr(`${source.id}:${i}`));
+    out.push({
+      chunk_id: `${source.id}::c${String(i + 1).padStart(4, "0")}`,
+      source_id: source.id,
+      source_name: source.original_name,
+      section: first.section,
+      heading_path: first.heading,
+      line_start: first.n,
+      line_end: last.n,
+      tokens: 180 + Math.floor(rng() * 620),
+      locator: `${source.original_name} | ${first.section} | L${first.n}-L${last.n}`,
+      text,
+      raw: [0, 1, 2].map((a) => center[a] + sub[a] + gaussFrom(jr) * 0.07),
+    });
+  }
+  chunkCache.set(key, out);
+  return out;
+}
+
+function indexedChunks(chatId) {
+  return db.sources
+    .filter((s) => s.chat_id === chatId && s.status === "indexed")
+    .sort((a, b) => a.created_at.localeCompare(b.created_at))
+    .flatMap((s) => chunksFor(s));
+}
+
+// "Embedding" de juguete de la consulta: bigramas -> direccion 3D (textos parecidos caen cerca).
+function queryRaw(text) {
+  const s = ` ${text.toLowerCase()} `;
+  const acc = [0, 0, 0];
+  for (let i = 0; i < s.length - 1; i++) {
+    const v = unit3(hashStr(s.slice(i, i + 2)));
+    acc[0] += v[0];
+    acc[1] += v[1];
+    acc[2] += v[2];
+  }
+  const n = Math.hypot(...acc) || 1;
+  return acc.map((x) => (x / n) * 0.55);
+}
+
+function trigramSet(text) {
+  const out = new Set();
+  for (const w of String(text).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").split(/[^a-z0-9]+/)) {
+    for (let i = 0; i + 3 <= w.length; i++) out.add(w.slice(i, i + 3));
+  }
+  return out;
+}
+
+function lexicalScore(qTri, chunk) {
+  if (!qTri.size) return 0;
+  const cTri = trigramSet(`${chunk.source_name} ${chunk.heading_path} ${chunk.text}`);
+  let hits = 0;
+  qTri.forEach((t) => cTri.has(t) && hits++);
+  return Math.min(1, hits / Math.max(3, qTri.size)) ** 0.8;
+}
+
+// Recuperacion simulada con la misma fusion del motor R2 (minmax para ordenar).
+function simulateRetrieval(chunks, query, alpha) {
+  const q = queryRaw(query);
+  const qTri = trigramSet(query);
+  const rows = chunks.map((c) => {
+    const d = Math.hypot(c.raw[0] - q[0], c.raw[1] - q[1], c.raw[2] - q[2]);
+    const dense = Math.max(0, Math.min(1, 0.93 - d * 0.38 + (seeded(hashStr(c.chunk_id + query))() - 0.5) * 0.04));
+    return { c, dense, lexical: lexicalScore(qTri, c) };
+  });
+  const lexOnly = rows.every((r) => r.lexical < 1e-9);
+  const mm = (arr) => {
+    const mn = Math.min(...arr);
+    const mx = Math.max(...arr);
+    return arr.map((v) => (mx - mn < 1e-12 ? 0 : (v - mn) / (mx - mn)));
+  };
+  const dn = mm(rows.map((r) => r.dense));
+  const ln = mm(rows.map((r) => r.lexical));
+  rows.forEach((r, i) => {
+    r.rank = lexOnly ? dn[i] : alpha * dn[i] + (1 - alpha) * ln[i];
+    r.score = lexOnly ? r.dense : Math.min(1, alpha * r.dense + (1 - alpha) * r.lexical);
+  });
+  rows.sort((a, b) => b.rank - a.rank);
+  return { rows, q, lexOnly };
+}
+
+// Proyeccion: como la PCA del backend, centra en la media del chat y escala a [-1, 1].
+// Tambien ordena los ejes por varianza descendente: PC1 es el eje que mas separa los datos.
+function projectChat(chunks) {
+  const n = Math.max(chunks.length, 1);
+  const mean = [0, 1, 2].map((a) => chunks.reduce((s, c) => s + c.raw[a], 0) / n);
+  const variance = [0, 1, 2].map((a) => chunks.reduce((s, c) => s + (c.raw[a] - mean[a]) ** 2, 0) / n);
+  const order = [0, 1, 2].sort((a, b) => variance[b] - variance[a]);
+  let max = 0;
+  chunks.forEach((c) => c.raw.forEach((v, a) => (max = Math.max(max, Math.abs(v - mean[a])))));
+  const scale = max || 1;
+  return { mean, scale, apply: (raw) => order.map((a) => round4((raw[a] - mean[a]) / scale)) };
+}
+
+const seenQueries = new Set();
 
 // ---------------------------------------------------------------------------
 // Persistencia
@@ -165,33 +313,27 @@ function save() {
   }
 }
 
-function makeCitations(chat, sources, count) {
-  const alpha = chat.config.hybrid_alpha;
-  const pool = sources.filter((s) => s.status === "indexed");
-  const out = [];
-  for (let i = 0; i < Math.min(count, pool.length * 2); i++) {
-    const src = pool[i % pool.length];
-    const options = SECTIONS[src.source_type] || SECTIONS.file;
-    const [section, excerpt] = options[Math.floor(i / pool.length) % options.length];
-    const start = 1 + Math.floor(Math.random() * 60);
-    const end = start + 8 + Math.floor(Math.random() * 24);
-    const dense = round3(between(0.52, 0.96));
-    const lexical = round3(between(0.25, 1));
-    out.push({
-      source_id: src.id,
-      source_name: src.original_name,
-      locator: `${src.original_name} | ${section} | L${start}-L${end}`,
-      section,
-      line_start: start,
-      line_end: end,
-      score: round3(alpha * dense + (1 - alpha) * lexical),
-      score_dense: dense,
-      score_lexical: lexical,
-      excerpt,
-      verified: Math.random() > 0.15,
-    });
-  }
-  return out.sort((a, b) => b.score - a.score);
+// Citas = top-k de la recuperacion simulada sobre los fragmentos reales del chat.
+function makeCitations(chat, sources, count, query) {
+  const chunks = sources
+    .filter((s) => s.status === "indexed")
+    .flatMap((s) => chunksFor(s));
+  if (!chunks.length) return [];
+  const { rows } = simulateRetrieval(chunks, query || "consulta", chat.config.hybrid_alpha);
+  return rows.slice(0, count).map((r, i) => ({
+    chunk_id: r.c.chunk_id,
+    source_id: r.c.source_id,
+    source_name: r.c.source_name,
+    locator: r.c.locator,
+    section: r.c.section,
+    line_start: r.c.line_start,
+    line_end: r.c.line_end,
+    score: round3(r.score),
+    score_dense: round3(r.dense),
+    score_lexical: round3(r.lexical),
+    excerpt: r.c.text.replace(/\s+/g, " ").slice(0, 220),
+    verified: i < count - 1 || Math.random() > 0.3,
+  }));
 }
 
 function answerFor(chat, sources, content, mode) {
@@ -203,7 +345,12 @@ function answerFor(chat, sources, content, mode) {
       citations: [],
     };
   }
-  const citations = makeCitations(chat, sources, mode === "report" ? Math.min(chat.config.top_k, 5) : Math.min(chat.config.top_k, 3));
+  const citations = makeCitations(
+    chat,
+    sources,
+    mode === "report" ? Math.min(chat.config.top_k, 5) : Math.min(chat.config.top_k, 3),
+    content,
+  );
   const c = (i) => `[${citations[i % citations.length].locator}]`;
   const question = content.length > 80 ? `${content.slice(0, 77)}…` : content;
 
@@ -553,7 +700,174 @@ export async function handle({ method, path, body, token }) {
     };
   }
 
+  if ((m = /^\/chats\/([^/]+)\/vector-space$/.exec(path)) && method === "GET") {
+    return buildSpace(ownedChat(user, decodeURIComponent(m[1])));
+  }
+
+  if ((m = /^\/chats\/([^/]+)\/vector-space\/chunks\/([^/]+)$/.exec(path)) && method === "GET") {
+    return chunkDetail(ownedChat(user, decodeURIComponent(m[1])), decodeURIComponent(m[2]));
+  }
+
+  if ((m = /^\/chats\/([^/]+)\/vector-space\/probe$/.exec(path)) && method === "POST") {
+    return probeSpace(ownedChat(user, decodeURIComponent(m[1])), body);
+  }
+
   fail(404, "Not Found");
+}
+
+// ---------------------------------------------------------------------------
+// Espacio vectorial simulado (contrato de docs/VECTOR_SPACE_BACKEND_PLAN.md)
+// ---------------------------------------------------------------------------
+const round4 = (n) => Math.round(n * 10000) / 10000;
+
+function buildSpace(chat) {
+  const sources = db.sources
+    .filter((s) => s.chat_id === chat.id && s.status === "indexed")
+    .sort((a, b) => a.created_at.localeCompare(b.created_at));
+  const chunks = sources.flatMap((s) => chunksFor(s));
+  const version = chunks.length ? `${hashStr(chunks.map((c) => c.chunk_id).join("|"))}-${chunks.length}` : "vacio";
+  const base = {
+    chat_id: chat.id,
+    index_version: version,
+    backend: "hybrid_r2",
+    embedding: { model: "gemini-embedding-001", dimensions: 3072, normalized: true },
+    lexical: { method: "tfidf", ngram_range: [1, 2] },
+  };
+  if (!chunks.length) {
+    return {
+      ...base,
+      projection: null,
+      stats: { total_chunks: 0, total_tokens: 0, total_sources: 0, avg_tokens_per_chunk: 0, index_size_bytes: 0, updated_at: null, truncated: false, sources_missing_in_index: [] },
+      sources: [],
+      points: [],
+    };
+  }
+  const proj = projectChat(chunks);
+  const totalTokens = chunks.reduce((s, c) => s + c.tokens, 0);
+  return {
+    ...base,
+    projection: {
+      method: "pca",
+      components: 3,
+      explained_variance_ratio: [0.1418, 0.0873, 0.0611],
+      explained_variance_total: 0.2902,
+    },
+    stats: {
+      total_chunks: chunks.length,
+      total_tokens: totalTokens,
+      total_sources: sources.length,
+      avg_tokens_per_chunk: Math.round((totalTokens / chunks.length) * 10) / 10,
+      index_size_bytes: Math.round(chunks.length * 3072 * 4 * 0.92 + totalTokens * 4.2),
+      updated_at: sources[sources.length - 1].created_at,
+      truncated: false,
+      sources_missing_in_index: [],
+    },
+    sources: sources.map((s) => {
+      const own = chunks.filter((c) => c.source_id === s.id);
+      return { source_id: s.id, source_name: s.original_name, chunk_count: own.length, tokens: own.reduce((a, c) => a + c.tokens, 0) };
+    }),
+    points: chunks.map((c) => ({
+      chunk_id: c.chunk_id,
+      source_id: c.source_id,
+      source_name: c.source_name,
+      section: c.section,
+      heading_path: c.heading_path,
+      line_start: c.line_start,
+      line_end: c.line_end,
+      tokens: c.tokens,
+      xyz: proj.apply(c.raw),
+      excerpt: c.text.replace(/\s+/g, " ").slice(0, 160),
+    })),
+  };
+}
+
+const sourceBases = new Map();
+function sourceBase(sourceId) {
+  if (!sourceBases.has(sourceId)) {
+    const r = seeded(hashStr(`base:${sourceId}`));
+    sourceBases.set(sourceId, Float32Array.from({ length: 3072 }, () => gaussFrom(r)));
+  }
+  return sourceBases.get(sourceId);
+}
+
+function chunkDetail(chat, chunkId) {
+  if (!/^[0-9a-fA-F-]{36}::c\d{4,}$/.test(chunkId)) {
+    return validationError("chunk_id", "value_error", "Value error, Formato de chunk_id invalido.");
+  }
+  const chunks = indexedChunks(chat.id);
+  const c = chunks.find((x) => x.chunk_id === chunkId);
+  if (!c) fail(404, "Fragmento no encontrado.");
+  const proj = projectChat(chunks);
+  // Vector simulado: direccion del documento + variacion propia del fragmento, normalizado L2.
+  const base = sourceBase(c.source_id);
+  const r = seeded(hashStr(`vec:${chunkId}`));
+  const raw = Array.from({ length: 3072 }, (_, i) => base[i] * 0.7 + gaussFrom(r) * 0.55);
+  const norm = Math.hypot(...raw) || 1;
+  const neighbors = chunks
+    .filter((x) => x.chunk_id !== chunkId)
+    .map((x) => ({ x, d: Math.hypot(x.raw[0] - c.raw[0], x.raw[1] - c.raw[1], x.raw[2] - c.raw[2]) }))
+    .sort((a, b) => a.d - b.d)
+    .slice(0, 5)
+    .map(({ x, d }) => ({ chunk_id: x.chunk_id, source_name: x.source_name, similarity: round4(Math.max(0.3, 0.97 - d * 0.45)) }));
+  return {
+    chunk_id: c.chunk_id,
+    source_id: c.source_id,
+    source_name: c.source_name,
+    section: c.section,
+    heading_path: c.heading_path,
+    line_start: c.line_start,
+    line_end: c.line_end,
+    tokens: c.tokens,
+    locator: c.locator,
+    text: c.text,
+    xyz: proj.apply(c.raw),
+    vector: { dimensions: 3072, norm: 1, values: raw.map((v) => Math.round((v / norm) * 100000) / 100000) },
+    neighbors,
+  };
+}
+
+async function probeSpace(chat, body) {
+  const query = String(body?.query || "").trim();
+  if (!query) return validationError("query", "value_error", "Value error, La consulta no puede estar vacia.");
+  const topK = body?.top_k ?? chat.config.top_k;
+  const alpha = body?.hybrid_alpha ?? chat.config.hybrid_alpha;
+  const cached = seenQueries.has(query);
+  seenQueries.add(query);
+  const started = Date.now();
+  await sleep(cached ? between(30, 80) : between(300, 650));
+  const chunks = indexedChunks(chat.id);
+  const elapsed = Date.now() - started;
+  if (!chunks.length) {
+    return { query_xyz: null, top_k: topK, hybrid_alpha: alpha, lexical_only: false, embedding_cached: cached, elapsed_ms: elapsed, results: [] };
+  }
+  const { rows, q, lexOnly } = simulateRetrieval(chunks, query, alpha);
+  const proj = projectChat(chunks);
+  return {
+    query_xyz: proj.apply(q),
+    top_k: topK,
+    hybrid_alpha: alpha,
+    lexical_only: lexOnly,
+    embedding_cached: cached,
+    elapsed_ms: elapsed,
+    results: rows.slice(0, topK).map((r, i) => ({
+      rank: i + 1,
+      chunk_id: r.c.chunk_id,
+      score: round4(r.score),
+      score_dense: round4(r.dense),
+      score_lexical: round4(r.lexical),
+    })),
+  };
+}
+
+// GET /vector-space con semantica ETag (If-None-Match -> 304).
+export async function vectorSpace({ chatId, etag, token }) {
+  load();
+  await sleep(between(120, 320));
+  const user = authUser(token);
+  const space = buildSpace(ownedChat(user, chatId));
+  const tag = `"${space.index_version}"`;
+  if (etag && etag === tag) return { notModified: true, etag };
+  return { notModified: false, etag: tag, data: space };
 }
 
 export async function upload({ path, file, ingestionMode, token, onProgress }) {

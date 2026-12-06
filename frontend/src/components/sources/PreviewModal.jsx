@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, CircleAlert, Copy, Download, FileText, Globe, LoaderCircle, Sheet, X } from "lucide-react";
 import { api } from "../../lib/api.js";
 import { Modal } from "../ui/Modal.jsx";
@@ -158,15 +158,26 @@ function TabularSummary({ summary }) {
   );
 }
 
-function RawView({ markdown }) {
+function RawView({ markdown, focus }) {
   const lines = useMemo(() => markdown.split("\n"), [markdown]);
   const width = String(lines.length).length;
+  const firstRef = useRef(null);
+  const inFocus = (n) => focus && n >= focus.start && n <= focus.end;
+
+  useEffect(() => {
+    if (focus) firstRef.current?.scrollIntoView({ block: "center" });
+  }, [focus]);
+
   return (
     <div className="mx-auto max-w-4xl overflow-x-auto rounded-xl border border-line bg-code py-3 font-mono text-[12.5px] leading-[1.7] scroll-thin">
       <table className="w-full border-collapse">
         <tbody>
           {lines.map((line, i) => (
-            <tr key={i} className="hover:bg-tint/[0.03]">
+            <tr
+              key={i}
+              ref={focus && i + 1 === focus.start ? firstRef : undefined}
+              className={inFocus(i + 1) ? "bg-uv/[0.12] shadow-[inset_3px_0_0_var(--color-uv)]" : "hover:bg-tint/[0.03]"}
+            >
               <td
                 className="sticky left-0 bg-code pr-4 pl-4 text-right align-top text-faint/70 select-none tabular"
                 style={{ width: `${width + 3}ch` }}
@@ -182,7 +193,8 @@ function RawView({ markdown }) {
   );
 }
 
-export function PreviewModal({ chatId, source, onClose }) {
+// focusLines: { start, end } abre la vista cruda con esas lineas resaltadas (desde el explorador 3D).
+export function PreviewModal({ chatId, source, onClose, focusLines = null }) {
   const [state, setState] = useState("idle");
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
@@ -192,7 +204,7 @@ export function PreviewModal({ chatId, source, onClose }) {
   useEffect(() => {
     if (!source) return undefined;
     let alive = true;
-    setView("rendered");
+    setView(focusLines ? "raw" : "rendered");
     setState("loading");
     setData(null);
     api
@@ -298,7 +310,7 @@ export function PreviewModal({ chatId, source, onClose }) {
         {state === "ready" && data && (
           <div key={view} className="animate-fade-in">
             {view === "rendered" && <Markdown content={data.markdown} className="mx-auto max-w-[72ch]" />}
-            {view === "raw" && <RawView markdown={data.markdown} />}
+            {view === "raw" && <RawView markdown={data.markdown} focus={focusLines} />}
             {view === "stats" && hasSummary && <TabularSummary summary={data.tabular_summary} />}
           </div>
         )}

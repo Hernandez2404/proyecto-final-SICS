@@ -18,5 +18,8 @@ export default defineConfig({
   build: {
     outDir: "dist",
     emptyOutDir: true,
+    // El explorador 3D (Three.js, ~620 kB / 156 kB gzip) es un chunk aparte que solo se
+    // descarga al abrir "Espacio vectorial"; el resto de la app queda por debajo de 300 kB.
+    chunkSizeWarningLimit: 700,
   },
 });

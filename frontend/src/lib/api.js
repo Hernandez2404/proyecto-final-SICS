@@ -191,4 +191,50 @@ export const api = {
     const blob = await res.blob();
     return { blob, filename: filenameFromDisposition(res.headers.get("Content-Disposition")) };
   },
+
+  // ---- Espacio vectorial (docs/VECTOR_SPACE_BACKEND_PLAN.md) ----
+  // Devuelve { notModified: true } si el indice no cambio desde `etag` (respuesta 304).
+  vectorSpace: async (chatId, etag) => {
+    if (IS_MOCK) {
+      const mock = await getMock();
+      try {
+        return await mock.vectorSpace({ chatId, etag, token: tokenStore.get() });
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 401) handleUnauthorized("/chats");
+        throw err;
+      }
+    }
+    const res = await conditionalGet(`/chats/${enc(chatId)}/vector-space`, etag);
+    if (res.status === 304) return { notModified: true, etag };
+    return { notModified: false, etag: res.headers.get("ETag"), data: await res.json() };
+  },
+  vectorChunk: (chatId, chunkId) => request(`/chats/${enc(chatId)}/vector-space/chunks/${enc(chunkId)}`),
+  vectorProbe: (chatId, { query, topK = null, alpha = null }) =>
+    request(`/chats/${enc(chatId)}/vector-space/probe`, {
+      method: "POST",
+      body: { query, top_k: topK, hybrid_alpha: alpha },
+    }),
 };
+
+// GET con If-None-Match: un 304 no es error, significa "sin cambios".
+async function conditionalGet(path, etag) {
+  const headers = { Accept: "application/json" };
+  const token = tokenStore.get();
+  if (token) headers.Authorization = `Bearer ${token}`;
+  if (etag) headers["If-None-Match"] = etag;
+  let res;
+  try {
+    res = await fetch(`${API_BASE_URL}${path}`, { headers });
+  } catch {
+    throw new ApiError(0, NETWORK_ERROR_MESSAGE);
+  }
+  if (res.status === 401) handleUnauthorized(path);
+  if (res.status === 304 || res.ok) return res;
+  let data = null;
+  try {
+    data = await res.json();
+  } catch {
+    /* sin cuerpo */
+  }
+  throw data ? parseErrorBody(res.status, data) : new ApiError(res.status, fallbackMessage(res.status));
+}

@@ -13,10 +13,13 @@ export function iconForSourceName(name = "") {
 // Barra de fusion: largo total = score hibrido; los segmentos muestran cuanto
 // aporto cada senal (alpha * densa en uv, (1 - alpha) * lexica en ambar).
 export function ScoreBar({ score, dense, lexical, alpha = 0.65, active = true }) {
-  const hasParts = typeof dense === "number" && typeof lexical === "number";
+  const hasDense = typeof dense === "number";
+  const hasLex = typeof lexical === "number";
+  const hasParts = hasDense && hasLex;
   const total = Math.max(0, Math.min(1, Number(score) || 0));
-  let denseW = total;
-  let lexW = 0;
+  // Cada senal conserva su color aunque llegue sola (p. ej. motor sin embeddings: solo lexica).
+  let denseW = hasLex && !hasDense ? 0 : total;
+  let lexW = hasLex && !hasDense ? total : 0;
   if (hasParts) {
     const d = alpha * dense;
     const l = (1 - alpha) * lexical;
@@ -26,7 +29,9 @@ export function ScoreBar({ score, dense, lexical, alpha = 0.65, active = true })
   }
   const label = hasParts
     ? `Puntuación híbrida ${formatScore(score)}: semántica ${formatScore(dense)}, léxica ${formatScore(lexical)}`
-    : `Puntuación híbrida ${formatScore(score)}`;
+    : hasLex
+      ? `Puntuación léxica ${formatScore(score)}`
+      : `Puntuación ${formatScore(score)}`;
 
   return (
     <div>
@@ -43,16 +48,20 @@ export function ScoreBar({ score, dense, lexical, alpha = 0.65, active = true })
         </div>
         <span className="w-11 text-right text-[13px] font-semibold text-strong tabular">{formatScore(score)}</span>
       </div>
-      {hasParts && (
+      {(hasDense || hasLex) && (
         <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-2xs text-muted tabular">
-          <span className="inline-flex items-center gap-1.5">
-            <span className="size-1.5 rounded-full bg-uv" aria-hidden="true" />
-            Semántica {formatScore(dense)}
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="size-1.5 rounded-full bg-amber" aria-hidden="true" />
-            Léxica {formatScore(lexical)}
-          </span>
+          {hasDense && (
+            <span className="inline-flex items-center gap-1.5">
+              <span className="size-1.5 rounded-full bg-uv" aria-hidden="true" />
+              Semántica {formatScore(dense)}
+            </span>
+          )}
+          {hasLex && (
+            <span className="inline-flex items-center gap-1.5">
+              <span className="size-1.5 rounded-full bg-amber" aria-hidden="true" />
+              Léxica {formatScore(lexical)}
+            </span>
+          )}
         </div>
       )}
     </div>
