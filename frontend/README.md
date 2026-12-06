@@ -36,6 +36,33 @@ el servidor de desarrollo: el build de producción no lo incluye.
   indexadas del chat, reacciona a lo que se escribe e ilumina las fuentes citadas.
 - Se respeta `prefers-reduced-motion`.
 
+## Modelos LLM y API del chat
+
+Implementa `docs/CLAUDE_PROVIDERS_AND_CHAT_API_GUIDE.md`.
+
+- **Modelos y claves** (pie de la barra lateral, `src/components/providers/ProvidersModal.jsx`):
+  - lista los modelos incluidos en el servidor;
+  - administra tus credenciales externas (DeepSeek, Gemini, OpenAI o compatibles con OpenAI con
+    URL base). Solo se ve el `key_hint`, nunca la clave completa;
+  - **Probar y ver modelos** consulta `POST /providers/{id}/models`, y al guardar una credencial
+    se prueba sola;
+  - borrar una credencial devuelve a `server` los chats que la usaban: la interfaz recarga los
+    chats y el catálogo.
+- **Parámetros, "Modelo de lenguaje"** (`src/components/params/ModelSection.jsx`):
+  - **Por defecto** elige entre los modelos del servidor. Si el servidor no tiene claves propias,
+    la lista llega vacía y se avisa.
+  - **Mi API Key** elige la credencial y el modelo (escrito a mano o cargado desde el proveedor).
+  - Valida en cliente antes de `PATCH /config`.
+- **API del chat** (botón con icono de webhook en el encabezado del chat,
+  `src/components/chat/ChatApiKeyModal.jsx`):
+  - genera, rota, pausa o revoca la API Key del chat, y la clave completa se muestra una sola vez;
+  - incluye ejemplos cURL, JavaScript y Python construidos con `window.location.origin`;
+  - las consultas externas usan `X-API-Key` sobre `POST /api/chats/{id}/messages`, con un límite
+    de 30 por minuto.
+- El encabezado del chat muestra el modelo activo e indica "(tu clave)" si usa una credencial propia.
+- En `npm run dev:mock` todo está simulado. Las claves que contienen "invalid" o "rechaz" fallan al
+  probarlas, para ver el estado de error.
+
 ## Espacio vectorial (explorador 3D)
 
 Se abre desde el encabezado del chat (icono de órbita). Consume las rutas descritas en

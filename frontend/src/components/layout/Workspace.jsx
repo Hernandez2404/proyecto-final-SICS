@@ -12,6 +12,7 @@ import { cn } from "../ui/cn.js";
 import { Sidebar } from "../sidebar/Sidebar.jsx";
 import { ChatPanel } from "../chat/ChatPanel.jsx";
 import { RightPanel } from "./RightPanel.jsx";
+import { ProvidersModal } from "../providers/ProvidersModal.jsx";
 
 const ACTIVE_KEY = "sics_rag_active_chat";
 
@@ -91,6 +92,26 @@ export function Workspace() {
   const [sourceList, setSourceList] = useState({ chatId: null, list: null });
   const onSourceList = useCallback((chatId, list) => setSourceList({ chatId, list }), []);
   const [vectorOpen, setVectorOpen] = useState(false);
+
+  // Catalogo de modelos (servidor + credenciales propias), compartido por Parametros y el modal.
+  const [catalog, setCatalog] = useState({ state: "loading", data: null, error: null });
+  const [providers, setProviders] = useState({ open: false, adding: false });
+  const loadCatalog = useCallback(async () => {
+    try {
+      const data = await api.getProviderCatalog();
+      setCatalog({ state: "ready", data, error: null });
+    } catch (err) {
+      if (err.status === 401) return;
+      setCatalog((c) => ({ ...c, state: err.notAvailable ? "unavailable" : "error", error: err.message }));
+    }
+  }, []);
+  useEffect(() => {
+    loadCatalog();
+  }, [loadCatalog]);
+  const openProviders = useCallback((opts = {}) => {
+    setProviders({ open: true, adding: !!opts.adding });
+    loadCatalog();
+  }, [loadCatalog]);
 
   const refreshChats = useCallback(
     async ({ silent = false } = {}) => {
@@ -208,6 +229,11 @@ export function Workspace() {
         toast.info("Sesión cerrada.");
       }}
       onClose={isLg ? undefined : () => setSidebarOpen(false)}
+      onOpenProviders={() => {
+        setSidebarOpen(false);
+        openProviders();
+      }}
+      credentialCount={catalog.data?.user_credentials?.length ?? 0}
     />
   );
 
@@ -263,6 +289,8 @@ export function Workspace() {
           onSourcesChanged={touch}
           onSourceList={onSourceList}
           onClose={isXl ? undefined : () => setPanelOpen(false)}
+          catalog={catalog}
+          onOpenProviders={openProviders}
         />
       </div>
 
@@ -278,6 +306,15 @@ export function Workspace() {
         )}
       />
     </div>
+
+    <ProvidersModal
+      open={providers.open}
+      startAdding={providers.adding}
+      onClose={() => setProviders({ open: false, adding: false })}
+      catalog={catalog}
+      onCatalogChanged={loadCatalog}
+      onCredentialDeleted={() => refreshChats({ silent: true })}
+    />
 
     {vectorOpen && activeChat && (
       <Suspense fallback={<VectorSpaceFallback />}>

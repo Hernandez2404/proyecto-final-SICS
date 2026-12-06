@@ -192,6 +192,21 @@ export const api = {
     return { blob, filename: filenameFromDisposition(res.headers.get("Content-Disposition")) };
   },
 
+  // ---- Proveedores y modelos LLM (docs/CLAUDE_PROVIDERS_AND_CHAT_API_GUIDE.md) ----
+  getProviderCatalog: () => request("/providers/models"),
+  createProviderCredential: (payload) => request("/providers", { method: "POST", body: payload }),
+  updateProviderCredential: (credentialId, payload) =>
+    request(`/providers/${enc(credentialId)}`, { method: "PATCH", body: payload }),
+  deleteProviderCredential: (credentialId) => request(`/providers/${enc(credentialId)}`, { method: "DELETE" }),
+  discoverProviderModels: (credentialId) => request(`/providers/${enc(credentialId)}/models`, { method: "POST" }),
+
+  // ---- API Key del chat (consumo externo sobre POST /chats/{chat_id}/messages) ----
+  getChatApiKey: (chatId) => request(`/chats/${enc(chatId)}/api-key`),
+  createChatApiKey: (chatId, saveHistory = false) =>
+    request(`/chats/${enc(chatId)}/api-key`, { method: "POST", body: { save_history: saveHistory } }),
+  updateChatApiKey: (chatId, patch) => request(`/chats/${enc(chatId)}/api-key`, { method: "PATCH", body: patch }),
+  deleteChatApiKey: (chatId) => request(`/chats/${enc(chatId)}/api-key`, { method: "DELETE" }),
+
   // ---- Espacio vectorial (docs/VECTOR_SPACE_BACKEND_PLAN.md) ----
   // Devuelve { notModified: true } si el indice no cambio desde `etag` (respuesta 304).
   vectorSpace: async (chatId, etag) => {

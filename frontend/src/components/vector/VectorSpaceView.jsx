@@ -632,7 +632,7 @@ export default function VectorSpaceView({ chat, sources, onClose }) {
           >
             <span
               className={cn(
-                "absolute top-0.5 size-3.5 rounded-full transition-transform duration-300 ease-[var(--ease-spring)]",
+                "absolute top-0.5 left-0 size-3.5 rounded-full transition-transform duration-300 ease-[var(--ease-spring)]",
                 liveProbe ? "translate-x-[18px] bg-void" : "translate-x-0.5 bg-faint",
               )}
             />

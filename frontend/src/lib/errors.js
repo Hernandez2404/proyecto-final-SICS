@@ -29,6 +29,15 @@ const FIELD_LABELS = {
   system_role: "Rol del asistente",
   output_mode: "Modo de salida",
   ingestion_mode: "Modo de conversión",
+  llm_source: "Origen del modelo",
+  llm_provider: "Proveedor",
+  llm_model: "Modelo",
+  llm_credential_id: "Credencial",
+  label: "Nombre",
+  api_key: "API Key",
+  base_url: "URL base",
+  provider: "Proveedor",
+  save_history: "Guardar historial",
 };
 
 function translateValidation(item) {
@@ -52,9 +61,9 @@ function translateValidation(item) {
       return "Escribe una URL válida que empiece por http:// o https://.";
     case "value_error":
       if (/email/i.test(item.msg || "")) return "Escribe un correo electrónico válido.";
-      return String(item.msg || "Valor no válido.").replace(/^Value error,\s*/i, "");
+      return humanizeDetail(String(item.msg || "Valor no válido.").replace(/^Value error,\s*/i, ""));
     default:
-      return String(item.msg || "Valor no válido.").replace(/^Value error,\s*/i, "");
+      return humanizeDetail(String(item.msg || "Valor no válido.").replace(/^Value error,\s*/i, ""));
   }
 }
 
@@ -94,6 +103,8 @@ export function parseErrorBody(status, body) {
 
 // El backend escribe sin tildes; se corrigen las frases conocidas para la UI.
 const ACCENT_FIXES = [
+  [/^llm_credential_id es obligatorio.*/, "Elige una de tus credenciales para usar tu propia API Key."],
+  [/^base_url es obligatorio.*/, "La URL base es obligatoria para proveedores compatibles con OpenAI."],
   [/Credenciales invalidas\./, "Credenciales inválidas. Revisa tu correo o usuario y la contraseña."],
   [/El correo electronico ya esta registrado\./, "Ese correo ya está registrado. Inicia sesión o usa otro correo."],
   [/El nombre de usuario ya esta en uso\./, "Ese nombre de usuario ya está en uso. Prueba con otro."],

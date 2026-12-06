@@ -6,7 +6,17 @@ import { cn } from "../ui/cn.js";
 import { SourcesPanel } from "../sources/SourcesPanel.jsx";
 import { ParamsPanel } from "../params/ParamsPanel.jsx";
 
-export function RightPanel({ chat, tab, onTabChange, onChatUpdated, onSourcesChanged, onSourceList, onClose }) {
+export function RightPanel({
+  chat,
+  tab,
+  onTabChange,
+  onChatUpdated,
+  onSourcesChanged,
+  onSourceList,
+  onClose,
+  catalog,
+  onOpenProviders,
+}) {
   const [dirty, setDirty] = useState(false);
   const [count, setCount] = useState(chat?.source_count ?? 0);
 
@@ -84,7 +94,14 @@ export function RightPanel({ chat, tab, onTabChange, onChatUpdated, onSourcesCha
             hidden={tab !== "params"}
             className="min-h-0 flex-1"
           >
-            <ParamsPanel key={chat.id} chat={chat} onChatUpdated={onChatUpdated} onDirtyChange={onDirtyChange} />
+            <ParamsPanel
+              key={chat.id}
+              chat={chat}
+              onChatUpdated={onChatUpdated}
+              onDirtyChange={onDirtyChange}
+              catalog={catalog}
+              onOpenProviders={onOpenProviders}
+            />
           </div>
         </>
       )}
