@@ -17,6 +17,25 @@ const DEFAULT_CONFIG = {
   output_mode: "chat",
   system_role: "Analista documental experto",
   hybrid_alpha: 0.65,
+  llm_source: "server",
+  llm_provider: "deepseek",
+  llm_model: "deepseek-v4-pro",
+  llm_credential_id: null,
+};
+
+const SERVER_MODELS = [
+  { provider: "deepseek", model: "deepseek-v4-pro", label: "DeepSeek · deepseek-v4-pro", is_default: true },
+  { provider: "deepseek", model: "deepseek-flash", label: "DeepSeek · deepseek-flash", is_default: false },
+  { provider: "gemini", model: "gemini-4-hydrogen", label: "Google Gemini · gemini-4-hydrogen", is_default: false },
+  { provider: "gemini", model: "gemini-3.8-flash", label: "Google Gemini · gemini-3.8-flash", is_default: false },
+];
+
+// Modelos que "descubre" cada proveedor simulado al probar una credencial.
+const DISCOVERED_MODELS = {
+  deepseek: ["deepseek-v4-pro", "deepseek-flash", "deepseek-reasoner"],
+  gemini: ["gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.8-pro"],
+  openai: ["gpt-4o", "gpt-4o-mini", "o4-mini"],
+  openai_compatible: ["anthropic/claude-3.5-sonnet", "meta-llama/llama-3.3-70b-instruct", "mistralai/mistral-large"],
 };
 
 const uid = () =>
@@ -602,6 +621,19 @@ export async function handle({ method, path, body, token }) {
     const merged = { ...DEFAULT_CONFIG, ...chat.config, ...body };
     if (merged.chunk_overlap >= merged.chunk_size)
       return validationError(null, "value_error", "Value error, chunk_overlap debe ser estrictamente menor que chunk_size.");
+    if (merged.llm_source === "user") {
+      if (!merged.llm_credential_id) {
+        return validationError(null, "value_error", "Value error, llm_credential_id es obligatorio cuando llm_source es 'user'.");
+      }
+      const cred = (d.credentials || []).find((c) => c.id === merged.llm_credential_id && c.user_id === user.id);
+      if (!cred) fail(400, "La credencial seleccionada no existe o no te pertenece.");
+      merged.llm_provider = cred.provider;
+    } else {
+      if (!["deepseek", "gemini"].includes(merged.llm_provider)) {
+        return validationError(null, "value_error", "Value error, Con llm_source='server', llm_provider debe ser 'deepseek' o 'gemini'.");
+      }
+      merged.llm_credential_id = null;
+    }
     chat.config = merged;
     chat.updated_at = iso();
     save();
@@ -698,6 +730,137 @@ export async function handle({ method, path, body, token }) {
       blob: new Blob([lines.join("\n")], { type: "text/markdown;charset=utf-8" }),
       filename: `reporte_${slug}_${new Date().toISOString().slice(0, 10)}.md`,
     };
+  }
+
+  // ---- Proveedores (BYOK) ----
+  d.credentials ||= [];
+  d.apiKeys ||= {};
+  const publicCred = ({ secretRejected, user_id, ...c }) => c;
+
+  if (path === "/providers/models" && method === "GET") {
+    return {
+      server_models: SERVER_MODELS,
+      user_credentials: d.credentials.filter((c) => c.user_id === user.id).map(publicCred),
+    };
+  }
+
+  if (path === "/providers" && method === "POST") {
+    const { label = "", provider, api_key = "", base_url = null } = body || {};
+    if (String(label).trim().length < 2) return validationError("label", "string_too_short", "", { min_length: 2 });
+    if (!DISCOVERED_MODELS[provider]) return validationError("provider", "literal_error", "Proveedor no valido.");
+    if (String(api_key).trim().length < 6) return validationError("api_key", "string_too_short", "", { min_length: 6 });
+    const url = base_url ? String(base_url).trim().replace(/\/$/, "") : null;
+    if (provider === "openai_compatible" && !url) {
+      return validationError(null, "value_error", "Value error, base_url es obligatorio cuando provider es 'openai_compatible'.");
+    }
+    if (url) {
+      let host = "";
+      try {
+        const parsed = new URL(url);
+        if (parsed.protocol !== "https:") throw new Error();
+        host = parsed.hostname;
+      } catch {
+        fail(400, "La URL base debe ser una URL publica https://.");
+      }
+      if (/^(localhost|127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host)) {
+        fail(400, "La URL base apunta a una red privada o interna y fue bloqueada.");
+      }
+    }
+    const key = String(api_key).trim();
+    const cred = {
+      id: uid(),
+      user_id: user.id,
+      label: String(label).trim(),
+      provider,
+      base_url: url,
+      key_hint: `...${key.slice(-4)}`,
+      created_at: iso(),
+      updated_at: iso(),
+      // Solo para la simulacion: claves que contienen "invalid" o "rechaz" fallan al probarlas.
+      secretRejected: /invalid|rechaz/i.test(key),
+    };
+    d.credentials.push(cred);
+    save();
+    return publicCred(cred);
+  }
+
+  if ((m = /^\/providers\/([^/]+)(\/models)?$/.exec(path))) {
+    const cred = d.credentials.find((c) => c.id === decodeURIComponent(m[1]) && c.user_id === user.id);
+    if (!cred) fail(404, "Credencial de proveedor no encontrada.");
+    if (m[2] && method === "POST") {
+      await sleep(between(600, 1200));
+      if (cred.secretRejected) fail(400, "El proveedor rechazo la API key (401). Verifica que sea correcta y este activa.");
+      return { credential_id: cred.id, provider: cred.provider, models: DISCOVERED_MODELS[cred.provider], ok: true };
+    }
+    if (!m[2] && method === "PATCH") {
+      if (body?.label) cred.label = String(body.label).trim();
+      if (body?.api_key) {
+        cred.key_hint = `...${String(body.api_key).trim().slice(-4)}`;
+        cred.secretRejected = /invalid|rechaz/i.test(body.api_key);
+      }
+      if (body?.base_url !== undefined) cred.base_url = body.base_url || null;
+      cred.updated_at = iso();
+      save();
+      return publicCred(cred);
+    }
+    if (!m[2] && method === "DELETE") {
+      d.credentials = d.credentials.filter((c) => c.id !== cred.id);
+      // Los chats que usaban la credencial vuelven a los modelos del servidor.
+      d.chats
+        .filter((c) => c.user_id === user.id && c.config?.llm_credential_id === cred.id)
+        .forEach((c) => {
+          c.config = { ...c.config, llm_source: "server", llm_provider: "deepseek", llm_model: "deepseek-v4-pro", llm_credential_id: null };
+        });
+      save();
+      return null;
+    }
+  }
+
+  // ---- API Key por chat ----
+  if ((m = /^\/chats\/([^/]+)\/api-key$/.exec(path))) {
+    const chat = ownedChat(user, decodeURIComponent(m[1]));
+    const endpointPath = `/api/chats/${chat.id}/messages`;
+    const rec = d.apiKeys[chat.id];
+    const status = (r) => ({
+      exists: !!r,
+      chat_id: chat.id,
+      endpoint_path: endpointPath,
+      key_prefix: r?.key_prefix ?? null,
+      is_active: r?.is_active ?? false,
+      save_history: r?.save_history ?? false,
+      request_count: r?.request_count ?? 0,
+      last_used_at: r?.last_used_at ?? null,
+      created_at: r?.created_at ?? null,
+    });
+    if (method === "GET") return status(rec);
+    if (method === "POST") {
+      const alphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+      const secret = Array.from({ length: 40 }, () => alphabet[Math.floor(Math.random() * alphabet.length)]).join("");
+      const apiKey = `sics_chat_demo${secret}`;
+      const next = {
+        key_prefix: apiKey.slice(0, 16),
+        is_active: true,
+        save_history: !!body?.save_history,
+        request_count: 0,
+        last_used_at: null,
+        created_at: iso(),
+      };
+      d.apiKeys[chat.id] = next;
+      save();
+      return { chat_id: chat.id, endpoint_path: endpointPath, api_key: apiKey, ...next };
+    }
+    if (method === "PATCH") {
+      if (!rec) fail(404, "Este chat aun no tiene una API Key generada.");
+      if (typeof body?.is_active === "boolean") rec.is_active = body.is_active;
+      if (typeof body?.save_history === "boolean") rec.save_history = body.save_history;
+      save();
+      return status(rec);
+    }
+    if (method === "DELETE") {
+      delete d.apiKeys[chat.id];
+      save();
+      return null;
+    }
   }
 
   if ((m = /^\/chats\/([^/]+)\/vector-space$/.exec(path)) && method === "GET") {

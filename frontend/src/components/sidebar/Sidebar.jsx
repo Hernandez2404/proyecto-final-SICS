@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, FileText, LoaderCircle, LogOut, MessageSquare, Pencil, Plus, Trash2, X } from "lucide-react";
+import { Check, Cpu, FileText, LoaderCircle, LogOut, MessageSquare, Pencil, Plus, Trash2, X } from "lucide-react";
 import { Wordmark } from "../ui/Logo.jsx";
 import { ThemeToggle } from "../ui/ThemeToggle.jsx";
 import { btnPrimary, iconBtn } from "../ui/styles.js";
@@ -185,7 +185,21 @@ function ChatItem({ chat, active, onSelect, onRename, onDelete }) {
   );
 }
 
-export function Sidebar({ user, chats, loading, activeId, creating, onCreate, onSelect, onRename, onDelete, onLogout, onClose }) {
+export function Sidebar({
+  user,
+  chats,
+  loading,
+  activeId,
+  creating,
+  onCreate,
+  onSelect,
+  onRename,
+  onDelete,
+  onLogout,
+  onClose,
+  onOpenProviders,
+  credentialCount = 0,
+}) {
   return (
     <div className="flex h-full w-full flex-col border-r border-line bg-deep">
       <div className="flex items-center justify-between px-5 pt-5 pb-4">
@@ -236,7 +250,24 @@ export function Sidebar({ user, chats, loading, activeId, creating, onCreate, on
         </div>
       </nav>
 
-      <div className="flex items-center gap-3 border-t border-line px-4 py-3.5">
+      {onOpenProviders && (
+        <div className="border-t border-line px-2.5 pt-2.5">
+          <button
+            type="button"
+            onClick={onOpenProviders}
+            className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-sm text-ink transition-colors hover:bg-tint/[0.05]"
+          >
+            <Cpu className="size-4 shrink-0 text-uv" aria-hidden="true" />
+            <span className="flex-1">Modelos y claves</span>
+            {credentialCount > 0 && (
+              <span className="text-2xs text-faint tabular">
+                {credentialCount === 1 ? "1 clave" : `${credentialCount} claves`}
+              </span>
+            )}
+          </button>
+        </div>
+      )}
+      <div className={cn("flex items-center gap-3 px-4 py-3.5", !onOpenProviders && "border-t border-line")}>
         <span className="relative grid size-9 shrink-0 place-items-center rounded-full bg-raised text-xs font-semibold text-strong">
           <span aria-hidden="true" className="absolute inset-0 rounded-full p-px [background:conic-gradient(from_200deg,var(--color-uv),var(--color-amber),var(--color-uv))] [mask:linear-gradient(#000_0_0)_content-box_exclude,linear-gradient(#000_0_0)]" />
           {initials(user?.username)}

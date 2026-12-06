@@ -1,6 +1,17 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { LatentField } from "../ui/LatentField.jsx";
-import { CircleAlert, FileChartColumn, Info, Menu, MessageCircleQuestion, Orbit, PanelRightOpen, RotateCcw } from "lucide-react";
+import {
+  CircleAlert,
+  FileChartColumn,
+  Info,
+  Menu,
+  MessageCircleQuestion,
+  Orbit,
+  PanelRightOpen,
+  RotateCcw,
+  Webhook,
+} from "lucide-react";
+import { ChatApiKeyModal } from "./ChatApiKeyModal.jsx";
 import { api } from "../../lib/api.js";
 import { useToast } from "../ui/Toast.jsx";
 import { Segmented } from "../ui/Segmented.jsx";
@@ -45,6 +56,7 @@ export function ChatPanel({
   const [loadError, setLoadError] = useState(null);
   const [pending, setPending] = useState(null);
   const [citedFlash, setCitedFlash] = useState(null);
+  const [apiOpen, setApiOpen] = useState(false);
 
   // Constelaciones del fondo = fuentes indexadas reales del chat (tamano segun chunk_count).
   const fieldDocs = useMemo(
@@ -191,6 +203,14 @@ export function ChatPanel({
           <h1 className="truncate font-display text-[14px] font-medium tracking-[-0.01em] text-strong sm:text-[15.5px]">{chat.title}</h1>
           <p className="mt-0.5 hidden truncate text-2xs text-faint tabular sm:block">
             {plural(chat.source_count ?? 0, "fuente", "fuentes")}, {plural(chat.message_count ?? 0, "mensaje", "mensajes")}
+            {chat.config?.llm_model && (
+              <>
+                , <span title={chat.config.llm_source === "user" ? "Modelo con tu API Key" : "Modelo del servidor"}>
+                  {chat.config.llm_model}
+                  {chat.config.llm_source === "user" ? " (tu clave)" : ""}
+                </span>
+              </>
+            )}
           </p>
         </div>
         <Segmented
@@ -201,6 +221,18 @@ export function ChatPanel({
           size="sm"
           className="order-last w-full sm:order-none sm:w-[376px] sm:shrink-0"
         />
+        <button
+          type="button"
+          onClick={() => setApiOpen(true)}
+          className={cn(iconBtn, "2xl:w-auto 2xl:gap-1.5 2xl:px-2.5 2xl:text-xs 2xl:text-muted")}
+          title="Consultar este chat desde otras aplicaciones"
+          aria-label="API del chat"
+        >
+          <Webhook className="size-[18px]" aria-hidden="true" />
+          <span className="hidden 2xl:inline" aria-hidden="true">
+            API
+          </span>
+        </button>
         {onOpenVectorSpace && (
           <button
             type="button"
@@ -290,6 +322,8 @@ export function ChatPanel({
           inputRef={inputRef}
         />
       </div>
+
+      <ChatApiKeyModal open={apiOpen} onClose={() => setApiOpen(false)} chat={chat} />
     </div>
   );
 }

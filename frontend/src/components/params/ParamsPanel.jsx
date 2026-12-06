@@ -1,4 +1,5 @@
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { ModelSection, modelError } from "./ModelSection.jsx";
 import { Check, CircleAlert, LoaderCircle, ScanText, Zap } from "lucide-react";
 import { api } from "../../lib/api.js";
 import { useToast } from "../ui/Toast.jsx";
@@ -15,6 +16,10 @@ export const DEFAULT_CONFIG = {
   output_mode: "chat",
   system_role: "Analista documental experto",
   hybrid_alpha: 0.65,
+  llm_source: "server",
+  llm_provider: "deepseek",
+  llm_model: "deepseek-v4-pro",
+  llm_credential_id: null,
 };
 
 const ROLE_SUGGESTIONS = ["Analista de inventarios y demanda", "Auditor normativo", "Analista documental experto"];
@@ -215,7 +220,7 @@ function IngestionOption({ value, current, onChange, icon: Icon, title, body, na
   );
 }
 
-export function ParamsPanel({ chat, onChatUpdated, onDirtyChange }) {
+export function ParamsPanel({ chat, onChatUpdated, onDirtyChange, catalog, onOpenProviders }) {
   const toast = useToast();
   const base = useMemo(() => ({ ...DEFAULT_CONFIG, ...(chat.config || {}) }), [chat.config]);
   const [draft, setDraft] = useState(base);
@@ -223,6 +228,7 @@ export function ParamsPanel({ chat, onChatUpdated, onDirtyChange }) {
   const [justSaved, setJustSaved] = useState(false);
   const [serverError, setServerError] = useState(null);
   const radioName = useId();
+  const prevBase = useRef(base);
 
   useEffect(() => {
     setDraft(base);
@@ -230,10 +236,18 @@ export function ParamsPanel({ chat, onChatUpdated, onDirtyChange }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chat.id]);
 
+  // Si la configuracion cambio desde fuera (p. ej. se borro la credencial que usaba el chat)
+  // y no habia cambios sin guardar, el borrador se sincroniza con el servidor.
+  useEffect(() => {
+    const before = prevBase.current;
+    prevBase.current = base;
+    setDraft((d) => (Object.keys(DEFAULT_CONFIG).every((k) => d[k] === before[k]) ? base : d));
+  }, [base]);
+
   const changes = useMemo(() => {
     const out = {};
     for (const key of Object.keys(DEFAULT_CONFIG)) {
-      const a = key === "system_role" ? String(draft[key]).trim() : draft[key];
+      const a = key === "system_role" || key === "llm_model" ? String(draft[key] ?? "").trim() : draft[key];
       if (a !== base[key]) out[key] = a;
     }
     return out;
@@ -244,16 +258,18 @@ export function ParamsPanel({ chat, onChatUpdated, onDirtyChange }) {
     onDirtyChange?.(dirty);
   }, [dirty, onDirtyChange]);
 
-  const set = (key) => (value) => {
-    setDraft((d) => ({ ...d, [key]: value }));
+  const update = (patch) => {
+    setDraft((d) => ({ ...d, ...patch }));
     setServerError(null);
     setJustSaved(false);
   };
+  const set = (key) => (value) => update({ [key]: value });
 
   const overlapError = draft.chunk_overlap >= draft.chunk_size ? "Debe ser menor que el tamaño del fragmento." : null;
   const roleLength = String(draft.system_role).trim().length;
   const roleError = roleLength < 3 ? "Escribe al menos 3 caracteres." : roleLength > 300 ? "Máximo 300 caracteres." : null;
-  const invalid = Boolean(overlapError || roleError);
+  const llmError = modelError(draft, catalog);
+  const invalid = Boolean(overlapError || roleError || llmError);
 
   const save = async () => {
     if (!dirty || invalid) return;
@@ -278,6 +294,10 @@ export function ParamsPanel({ chat, onChatUpdated, onDirtyChange }) {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="min-h-0 flex-1 overflow-y-auto scroll-thin">
+        <Section title="Modelo de lenguaje" description="Qué modelo redacta las respuestas de este chat.">
+          <ModelSection draft={draft} update={update} catalog={catalog} onOpenProviders={onOpenProviders} />
+        </Section>
+
         <Section
           title="Conversión de documentos"
           description="Cómo se convierten a Markdown los archivos que subas a este chat."
