@@ -2,6 +2,21 @@ from app.schemas.auth import LoginRequest, RegisterRequest, TokenResponse, UserP
 from app.schemas.chat import ChatConfig, ChatConfigUpdate, ChatCreate, ChatResponse, ChatUpdate
 from app.schemas.message import ChatQueryRequest, ChatTurnResponse, CitationItem, MessageResponse
 from app.schemas.source import SourceMarkdownPreview, SourceResponse, SourceUrlCreate
+from app.schemas.vector_space import (
+    ChunkNeighbor,
+    ChunkVectorData,
+    EmbeddingInfo,
+    LexicalInfo,
+    ProjectionInfo,
+    VectorChunkDetail,
+    VectorPoint,
+    VectorProbeRequest,
+    VectorProbeResponse,
+    VectorProbeResultItem,
+    VectorSpaceResponse,
+    VectorSpaceSourceSummary,
+    VectorSpaceStats,
+)
 
 __all__ = [
     "RegisterRequest",
@@ -20,4 +35,17 @@ __all__ = [
     "ChatQueryRequest",
     "MessageResponse",
     "ChatTurnResponse",
+    "EmbeddingInfo",
+    "LexicalInfo",
+    "ProjectionInfo",
+    "VectorSpaceStats",
+    "VectorSpaceSourceSummary",
+    "VectorPoint",
+    "VectorSpaceResponse",
+    "ChunkVectorData",
+    "ChunkNeighbor",
+    "VectorChunkDetail",
+    "VectorProbeRequest",
+    "VectorProbeResultItem",
+    "VectorProbeResponse",
 ]

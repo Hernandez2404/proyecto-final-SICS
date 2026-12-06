@@ -5,6 +5,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class CitationItem(BaseModel):
+    chunk_id: str | None = None
     source_id: str
     source_name: str
     locator: str
