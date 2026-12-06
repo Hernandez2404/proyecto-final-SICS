@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SICS NotebookLM RAG - Backend Activo</title>
+    <style>
+      :root { color-scheme: dark; }
+      body {
+        margin: 0;
+        font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+        background: #0f172a;
+        color: #e2e8f0;
+        display: flex;
+        min-height: 100vh;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+      }
+      .card {
+        max-width: 640px;
+        width: 100%;
+        background: #1e293b;
+        border: 1px solid #334155;
+        border-radius: 12px;
+        padding: 28px;
+      }
+      h1 { margin: 0 0 12px; font-size: 1.4rem; }
+      p { color: #cbd5e1; line-height: 1.5; }
+      code {
+        background: #0f172a;
+        padding: 2px 6px;
+        border-radius: 4px;
+        color: #38bdf8;
+      }
+      .links { display: flex; gap: 12px; margin-top: 20px; flex-wrap: wrap; }
+      a {
+        color: #0f172a;
+        background: #38bdf8;
+        text-decoration: none;
+        padding: 8px 14px;
+        border-radius: 6px;
+        font-weight: 600;
+        font-size: 0.9rem;
+      }
+      a.secondary {
+        background: #334155;
+        color: #f8fafc;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <h1>SICS NotebookLM RAG - Plataforma Desplegada</h1>
+      <p>
+        Nginx y el backend FastAPI estan operativos sobre el puerto 80.
+        Esta pantalla placeholder sera reemplazada automaticamente al compilar
+        el proyecto React + Vite + Tailwind en <code>frontend/</code>.
+      </p>
+      <p>
+        Especificacion completa de endpoints, autenticacion JWT y pantallas para
+        implementar la UI: <code>docs/FRONTEND_SPEC_CLAUDE.md</code>.
+      </p>
+      <div class="links">
+        <a href="/api/docs">Abrir Swagger API (/api/docs)</a>
+        <a class="secondary" href="/api/health">Verificar /api/health</a>
+      </div>
+    </main>
+  </body>
+</html>

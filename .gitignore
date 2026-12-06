@@ -1,0 +1,78 @@
+# ==============================================================================
+# Secretos, credenciales y llaves SSH (NUNCA subir al repositorio)
+# ==============================================================================
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.ppk
+*.pub
+gcp_rag*
+id_rsa*
+id_ed25519*
+api-key
+secrets/
+
+# ==============================================================================
+# Datos persistentes de usuarios, BD locales e indices vectoriales
+# ==============================================================================
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+*.sqlite3-journal
+storage/
+data/
+vector_db/
+chroma/
+chroma_db/
+faiss_index/
+
+# Archivos Markdown generados dinamicamente por la ingesta
+data/**/*.md
+storage/**/*.md
+generated_md/
+
+# ==============================================================================
+# Python (sin entornos ni cache locales)
+# ==============================================================================
+__pycache__/
+*.py[cod]
+*$py.class
+*.pyo
+.venv/
+venv/
+env/
+.Python
+pip-wheel-metadata/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# ==============================================================================
+# Frontend / Node.js / Vite
+# ==============================================================================
+node_modules/
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# ==============================================================================
+# Docker / Logs / Sistema operativo / IDEs
+# ==============================================================================
+*.log
+logs/
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.swo
