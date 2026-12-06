@@ -51,8 +51,8 @@ class Settings(BaseSettings):
 
     GEMINI_API_KEY: str = ""
     GEMINI_EMBED_MODEL: str = "gemini-embedding-001"
-    GEMINI_LLM_MODEL: str = "gemini-3.8-flash"
-    GEMINI_MULTIMODAL_MODEL: str = "gemini-3.8-flash"
+    GEMINI_LLM_MODEL: str = "gemini-4-hydrogen"
+    GEMINI_MULTIMODAL_MODEL: str = "gemini-4-hydrogen"
 
     LLM_MAX_OUTPUT_TOKENS: int = 1500
     REPORT_MAX_OUTPUT_TOKENS: int = 4096
