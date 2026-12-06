@@ -147,7 +147,7 @@ def update_chat_config(
     except ValidationError as exc:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail=exc.errors(),
+            detail=exc.errors(include_context=False),
         ) from exc
 
     # Asignar nuevo diccionario para garantizar deteccion de cambio en columnas JSON
