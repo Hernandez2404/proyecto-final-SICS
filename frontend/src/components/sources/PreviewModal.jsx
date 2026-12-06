@@ -53,7 +53,7 @@ function ObjectTable({ rows, firstColumn }) {
         <tbody>
           {rows.map((r, i) => (
             <tr key={r.key ?? i}>
-              {firstColumn && <td className="font-medium text-white">{r.key}</td>}
+              {firstColumn && <td className="font-medium text-strong">{r.key}</td>}
               {keys.map((k) => (
                 <td key={k} className={typeof r.value[k] === "number" ? "text-right" : undefined}>
                   {show(r.value[k])}
@@ -109,13 +109,13 @@ function TabularSummary({ summary }) {
       <div className="flex flex-wrap items-end gap-x-10 gap-y-4">
         {rows != null && (
           <p className="m-0">
-            <span className="block font-display text-3xl font-medium text-white tabular">{formatNumber(rows)}</span>
+            <span className="block font-display text-3xl font-medium text-strong tabular">{formatNumber(rows)}</span>
             <span className="text-[13px] text-muted">filas analizadas</span>
           </p>
         )}
         {Array.isArray(columns) && (
           <p className="m-0">
-            <span className="block font-display text-3xl font-medium text-white tabular">{columns.length}</span>
+            <span className="block font-display text-3xl font-medium text-strong tabular">{columns.length}</span>
             <span className="text-[13px] text-muted">columnas</span>
           </p>
         )}
@@ -162,18 +162,18 @@ function RawView({ markdown }) {
   const lines = useMemo(() => markdown.split("\n"), [markdown]);
   const width = String(lines.length).length;
   return (
-    <div className="mx-auto max-w-4xl overflow-x-auto rounded-xl border border-line bg-[#0a0820] py-3 font-mono text-[12.5px] leading-[1.7] scroll-thin">
+    <div className="mx-auto max-w-4xl overflow-x-auto rounded-xl border border-line bg-code py-3 font-mono text-[12.5px] leading-[1.7] scroll-thin">
       <table className="w-full border-collapse">
         <tbody>
           {lines.map((line, i) => (
-            <tr key={i} className="hover:bg-white/[0.03]">
+            <tr key={i} className="hover:bg-tint/[0.03]">
               <td
-                className="sticky left-0 bg-[#0a0820] pr-4 pl-4 text-right align-top text-faint/70 select-none tabular"
+                className="sticky left-0 bg-code pr-4 pl-4 text-right align-top text-faint/70 select-none tabular"
                 style={{ width: `${width + 3}ch` }}
               >
                 {i + 1}
               </td>
-              <td className="pr-6 whitespace-pre-wrap text-[#d9d5f7]">{line || " "}</td>
+              <td className="pr-6 whitespace-pre-wrap text-code-ink">{line || " "}</td>
             </tr>
           ))}
         </tbody>
@@ -242,7 +242,7 @@ export function PreviewModal({ chatId, source, onClose }) {
           <Icon className="size-[17px]" aria-hidden="true" />
         </span>
         <div className="min-w-0 flex-1">
-          <h2 id="preview-title" className="truncate text-[15px] font-semibold text-white">
+          <h2 id="preview-title" className="truncate text-[15px] font-semibold text-strong">
             {source?.original_name}
           </h2>
           <p className="text-2xs text-faint tabular">

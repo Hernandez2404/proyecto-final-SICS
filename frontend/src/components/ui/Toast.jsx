@@ -58,7 +58,7 @@ export function ToastProvider({ children }) {
               key={t.id}
               role={t.type === "error" ? "alert" : "status"}
               className={cn(
-                "pointer-events-auto relative flex w-full max-w-sm items-start gap-3 overflow-hidden rounded-xl border border-line-strong bg-raised/95 py-3 pr-3 pl-3.5 shadow-[0_18px_50px_-12px_rgba(5,3,20,0.8)] backdrop-blur-md",
+                "pointer-events-auto relative flex w-full max-w-sm items-start gap-3 overflow-hidden rounded-xl border border-line-strong bg-raised/95 py-3 pr-3 pl-3.5 shadow-[0_18px_50px_-12px_var(--elev-strong)] backdrop-blur-md",
                 t.leaving ? "translate-y-2 opacity-0 transition-all duration-200" : "animate-toast-in",
               )}
             >
@@ -67,7 +67,7 @@ export function ToastProvider({ children }) {
               <button
                 type="button"
                 onClick={() => remove(t.id)}
-                className="-m-1 rounded-md p-1 text-faint transition-colors hover:bg-white/5 hover:text-ink"
+                className="-m-1 rounded-md p-1 text-faint transition-colors hover:bg-tint/5 hover:text-ink"
                 aria-label="Cerrar notificación"
               >
                 <X className="size-4" />

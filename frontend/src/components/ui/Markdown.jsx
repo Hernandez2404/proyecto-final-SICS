@@ -68,7 +68,7 @@ function MarkdownBase({ content, citations, onCite, className }) {
             <button
               type="button"
               onClick={() => onCite?.(n)}
-              className="mx-0.5 inline-flex h-[1.35em] min-w-[1.35em] -translate-y-px items-center justify-center rounded-md border border-uv/40 bg-uv/15 px-1 align-middle text-[0.72em] font-semibold text-white no-underline tabular transition-colors hover:border-uv hover:bg-uv/30"
+              className="mx-0.5 inline-flex h-[1.35em] min-w-[1.35em] -translate-y-px items-center justify-center rounded-md border border-uv/40 bg-uv/15 px-1 align-middle text-[0.72em] font-semibold text-strong no-underline tabular transition-colors hover:border-uv hover:bg-uv/30"
               title={c ? `${c.source_name}, ${c.section}` : `Cita ${n}`}
               aria-label={`Ver cita ${n}${c ? `: ${c.source_name}` : ""}`}
             >

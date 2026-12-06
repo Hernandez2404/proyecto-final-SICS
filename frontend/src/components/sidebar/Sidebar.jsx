@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, FileText, LoaderCircle, LogOut, MessageSquare, Pencil, Plus, Trash2, X } from "lucide-react";
 import { Wordmark } from "../ui/Logo.jsx";
+import { ThemeToggle } from "../ui/ThemeToggle.jsx";
 import { btnPrimary, iconBtn } from "../ui/styles.js";
 import { cn } from "../ui/cn.js";
 import { initials, relativeTime } from "../../lib/format.js";
@@ -108,7 +109,7 @@ function ChatItem({ chat, active, onSelect, onRename, onDelete }) {
             autoFocus
             onClick={confirmDelete}
             disabled={busy}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-coral px-3 text-xs font-semibold text-void transition-colors hover:bg-[#ff8496] disabled:opacity-60"
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-coral px-3 text-xs font-semibold text-void transition-colors hover:bg-coral-hover disabled:opacity-60"
           >
             {busy && <LoaderCircle className="size-3.5 animate-spin" />}
             Eliminar chat
@@ -116,7 +117,7 @@ function ChatItem({ chat, active, onSelect, onRename, onDelete }) {
           <button
             type="button"
             onClick={() => setMode("view")}
-            className="h-8 rounded-lg px-3 text-xs text-muted transition-colors hover:bg-white/5 hover:text-ink"
+            className="h-8 rounded-lg px-3 text-xs text-muted transition-colors hover:bg-tint/5 hover:text-ink"
           >
             Cancelar
           </button>
@@ -133,7 +134,7 @@ function ChatItem({ chat, active, onSelect, onRename, onDelete }) {
         aria-current={active ? "true" : undefined}
         className={cn(
           "relative block w-full overflow-hidden rounded-xl py-2.5 pr-[4.5rem] pl-3.5 text-left transition-colors duration-200",
-          active ? "bg-raised/80" : "hover:bg-white/[0.035]",
+          active ? "bg-raised/80" : "hover:bg-tint/[0.035]",
         )}
       >
         <span
@@ -143,7 +144,7 @@ function ChatItem({ chat, active, onSelect, onRename, onDelete }) {
             active ? "scale-y-100" : "scale-y-0",
           )}
         />
-        <span className={cn("block truncate text-sm", active ? "font-medium text-white" : "text-ink")}>{chat.title}</span>
+        <span className={cn("block truncate text-sm", active ? "font-medium text-strong" : "text-ink")}>{chat.title}</span>
         <span className="mt-1 flex items-center gap-3 text-2xs text-faint tabular">
           <span className="inline-flex items-center gap-1" title={`${chat.source_count} fuentes`}>
             <FileText className="size-3" aria-hidden="true" />
@@ -211,7 +212,7 @@ export function Sidebar({ user, chats, loading, activeId, creating, onCreate, on
           {loading ? (
             <ul className="space-y-1.5 px-1" aria-busy="true">
               {[0, 1, 2].map((i) => (
-                <li key={i} className="h-[54px] animate-pulse rounded-xl bg-white/[0.03]" style={{ animationDelay: `${i * 120}ms` }} />
+                <li key={i} className="h-[54px] animate-pulse rounded-xl bg-tint/[0.03]" style={{ animationDelay: `${i * 120}ms` }} />
               ))}
             </ul>
           ) : chats.length === 0 ? (
@@ -236,7 +237,7 @@ export function Sidebar({ user, chats, loading, activeId, creating, onCreate, on
       </nav>
 
       <div className="flex items-center gap-3 border-t border-line px-4 py-3.5">
-        <span className="relative grid size-9 shrink-0 place-items-center rounded-full bg-raised text-xs font-semibold text-white">
+        <span className="relative grid size-9 shrink-0 place-items-center rounded-full bg-raised text-xs font-semibold text-strong">
           <span aria-hidden="true" className="absolute inset-0 rounded-full p-px [background:conic-gradient(from_200deg,var(--color-uv),var(--color-amber),var(--color-uv))] [mask:linear-gradient(#000_0_0)_content-box_exclude,linear-gradient(#000_0_0)]" />
           {initials(user?.username)}
         </span>
@@ -244,6 +245,7 @@ export function Sidebar({ user, chats, loading, activeId, creating, onCreate, on
           <p className="truncate text-sm font-medium text-ink">{user?.username}</p>
           <p className="truncate text-2xs text-faint">{user?.email}</p>
         </div>
+        <ThemeToggle />
         <button type="button" onClick={onLogout} className={cn(iconBtn, "hover:text-coral")} aria-label="Cerrar sesión" title="Cerrar sesión">
           <LogOut className="size-[17px]" />
         </button>

@@ -42,7 +42,7 @@ export function Segmented({
     >
       <span
         aria-hidden="true"
-        className="absolute top-[3px] bottom-[3px] left-[3px] rounded-full border border-line-strong bg-raised shadow-[0_4px_14px_-6px_rgba(0,0,0,0.6)] transition-transform duration-[420ms] ease-[var(--ease-out-expo)]"
+        className="absolute top-[3px] bottom-[3px] left-[3px] rounded-full border border-line-strong bg-raised shadow-[0_4px_14px_-6px_var(--elev-soft)] transition-transform duration-[420ms] ease-[var(--ease-out-expo)]"
         style={{
           width: `calc((100% - 6px) / ${options.length})`,
           transform: `translateX(${index * 100}%)`,
@@ -68,7 +68,7 @@ export function Segmented({
             className={cn(
               "relative z-10 inline-flex min-w-0 items-center justify-center gap-1.5 rounded-full px-3 font-medium transition-colors duration-200",
               h,
-              selected ? "text-white" : "text-muted hover:text-ink",
+              selected ? "text-strong" : "text-muted hover:text-ink",
             )}
           >
             {Icon && <Icon className={cn("size-[15px] shrink-0", selected && opt.iconClass)} aria-hidden="true" />}

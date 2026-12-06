@@ -41,7 +41,7 @@ export function ScoreBar({ score, dense, lexical, alpha = 0.65, active = true })
             style={{ left: `${active ? denseW * 100 : 0}%`, width: `${active ? lexW * 100 : 0}%` }}
           />
         </div>
-        <span className="w-11 text-right text-[13px] font-semibold text-white tabular">{formatScore(score)}</span>
+        <span className="w-11 text-right text-[13px] font-semibold text-strong tabular">{formatScore(score)}</span>
       </div>
       {hasParts && (
         <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-2xs text-muted tabular">
@@ -105,7 +105,7 @@ export function CitationList({ citations, alpha, highlight, idPrefix, open }) {
               <span
                 className={cn(
                   "grid size-6 shrink-0 place-items-center rounded-md border text-xs font-semibold tabular transition-colors",
-                  highlight === n ? "border-uv bg-uv text-void" : "border-line-strong bg-raised text-white",
+                  highlight === n ? "border-uv bg-uv text-void" : "border-line-strong bg-raised text-strong",
                 )}
               >
                 {n}

@@ -30,7 +30,7 @@ export function RightPanel({ chat, tab, onTabChange, onChatUpdated, onSourcesCha
       label: "Fuentes",
       icon: Files,
       badge: (
-        <span className="ml-0.5 rounded-full bg-white/[0.07] px-1.5 text-2xs text-muted tabular">{count}</span>
+        <span className="ml-0.5 rounded-full bg-tint/[0.07] px-1.5 text-2xs text-muted tabular">{count}</span>
       ),
     },
     {

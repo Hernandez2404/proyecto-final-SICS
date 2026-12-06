@@ -23,10 +23,49 @@ const DEMO_DOCS = [
   "notas_laboratorio.txt",
 ].map((name) => ({ id: name, name }));
 
-const UV = [159, 140, 255];
-const AMBER = [255, 180, 84];
-const INK = [238, 235, 255];
-const MUTED = [166, 161, 214];
+// Paletas por tema. En claro los puntos son tinta indigo sobre papel y las nebulosas lavanda.
+const PALETTES = {
+  dark: {
+    uv: [159, 140, 255],
+    amber: [255, 180, 84],
+    ink: [238, 235, 255],
+    muted: [166, 161, 214],
+    probe: [255, 255, 255],
+    nebulas: [
+      [[123, 99, 255], 0.17],
+      [[96, 72, 220], 0.15],
+      [[255, 180, 84], 0.045],
+    ],
+    docNebula: 0.13,
+  },
+  light: {
+    uv: [106, 80, 238],
+    amber: [217, 130, 0],
+    ink: [27, 23, 66],
+    muted: [104, 98, 156],
+    probe: [27, 23, 66],
+    nebulas: [
+      [[150, 128, 255], 0.2],
+      [[122, 100, 245], 0.15],
+      [[255, 176, 70], 0.09],
+    ],
+    docNebula: 0.12,
+  },
+};
+
+// Se asignan al inicio de cada cuadro segun <html data-theme> (un solo lienzo activo a la vez).
+let PAL = PALETTES.dark;
+let UV = PAL.uv;
+let AMBER = PAL.amber;
+let INK = PAL.ink;
+let MUTED = PAL.muted;
+function selectPalette() {
+  PAL = document.documentElement.dataset.theme === "light" ? PALETTES.light : PALETTES.dark;
+  UV = PAL.uv;
+  AMBER = PAL.amber;
+  INK = PAL.ink;
+  MUTED = PAL.muted;
+}
 
 function mulberry32(seed) {
   let a = seed >>> 0;
@@ -298,6 +337,7 @@ export function LatentField({
 
     const frame = (now) => {
       raf = requestAnimationFrame(frame);
+      selectPalette();
       const P = propsRef.current;
       if (P.docs) {
         const sig = P.docs.map((d) => `${d.id}:${d.size ?? ""}:${d.name}`).join("|");
@@ -417,13 +457,14 @@ export function LatentField({
           ctx.fillStyle = g;
           ctx.fillRect(c[0] - rad, c[1] - rad, rad * 2, rad * 2);
         };
-        glowAt(-0.75, 0.25, 0.35, 300, [123, 99, 255], 0.17);
-        glowAt(0.8, -0.3, -0.25, 270, [96, 72, 220], 0.15);
-        glowAt(0.1, 0.55, -0.6, 220, [255, 180, 84], 0.045);
+        const [n1, n2, n3] = PAL.nebulas;
+        glowAt(-0.75, 0.25, 0.35, 300, n1[0], n1[1]);
+        glowAt(0.8, -0.3, -0.25, 270, n2[0], n2[1]);
+        glowAt(0.1, 0.55, -0.6, 220, n3[0], n3[1]);
         built.forEach((b, di) => {
           const grow = reduce ? 1 : easeOut((now - b.born) / 1600);
           const lit = hlDocs.has(di) ? hlFactor : 0;
-          glowAt(b.center[0], b.center[1], b.center[2], (110 + Math.sqrt(b.points.length) * 18) * grow, UV, (0.13 + lit * 0.12) * grow);
+          glowAt(b.center[0], b.center[1], b.center[2], (110 + Math.sqrt(b.points.length) * 18) * grow, UV, (PAL.docNebula + lit * 0.12) * grow);
         });
       }
 
@@ -562,7 +603,7 @@ export function LatentField({
         ctx.globalAlpha = intro * probeIn;
         const pr = 5 + (level >= 1 ? 1.5 : 0);
         const halo = ctx.createRadialGradient(pp[0], pp[1], 0, pp[0], pp[1], 54);
-        halo.addColorStop(0, "rgba(255,255,255,0.32)");
+        halo.addColorStop(0, rgba(PAL.probe, 0.32));
         halo.addColorStop(0.35, rgba(UV, 0.16));
         halo.addColorStop(1, rgba(UV, 0));
         ctx.fillStyle = halo;
@@ -572,13 +613,13 @@ export function LatentField({
         if (!reduce) {
           const period = level >= 2 ? 700 : 1800;
           const ph = (t % period) / period;
-          ctx.strokeStyle = `rgba(255,255,255,${0.45 * (1 - ph)})`;
+          ctx.strokeStyle = rgba(PAL.probe, 0.45 * (1 - ph));
           ctx.lineWidth = 1.2;
           ctx.beginPath();
           ctx.arc(pp[0], pp[1], pr + ph * 30, 0, Math.PI * 2);
           ctx.stroke();
         }
-        ctx.fillStyle = "#fff";
+        ctx.fillStyle = rgba(PAL.probe, 1);
         ctx.beginPath();
         ctx.arc(pp[0], pp[1], pr * 0.7, 0, Math.PI * 2);
         ctx.fill();

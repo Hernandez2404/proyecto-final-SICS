@@ -172,7 +172,7 @@ export function AssistantMessage({ message, chatId, chatTitle, alpha }) {
               aria-controls={`${idPrefix}-citations`}
               className={cn(
                 "inline-flex h-8 items-center gap-2 rounded-full border px-3 text-xs font-medium transition-colors",
-                open ? "border-uv/50 bg-uv/10 text-white" : "border-line bg-surface/70 text-muted hover:border-line-strong hover:text-ink",
+                open ? "border-uv/50 bg-uv/10 text-strong" : "border-line bg-surface/70 text-muted hover:border-line-strong hover:text-ink",
               )}
             >
               <span className="flex -space-x-1" aria-hidden="true">
@@ -189,7 +189,7 @@ export function AssistantMessage({ message, chatId, chatTitle, alpha }) {
             type="button"
             onClick={exportMd}
             disabled={exporting}
-            className="inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs text-muted transition-colors hover:bg-white/[0.05] hover:text-ink disabled:opacity-60"
+            className="inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs text-muted transition-colors hover:bg-tint/[0.05] hover:text-ink disabled:opacity-60"
           >
             {exporting ? <LoaderCircle className="size-3.5 animate-spin" aria-hidden="true" /> : <Download className="size-3.5" aria-hidden="true" />}
             Exportar .md
@@ -197,7 +197,7 @@ export function AssistantMessage({ message, chatId, chatTitle, alpha }) {
           <button
             type="button"
             onClick={copy}
-            className="inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs text-muted transition-colors hover:bg-white/[0.05] hover:text-ink"
+            className="inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs text-muted transition-colors hover:bg-tint/[0.05] hover:text-ink"
           >
             {copied ? <Check className="size-3.5 text-mint" aria-hidden="true" /> : <Copy className="size-3.5" aria-hidden="true" />}
             {copied ? "Copiado" : "Copiar"}

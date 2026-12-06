@@ -169,7 +169,7 @@ export function ChatPanel({ chat, onOpenSidebar, onOpenPanel, onTouched, showSid
         className="pointer-events-none absolute inset-0 -z-10"
         style={{
           background:
-            "radial-gradient(ellipse 30% 70% at 50% 50%, rgba(13,11,38,0.28), transparent 85%), radial-gradient(ellipse 90% 95% at 50% 50%, transparent 65%, rgba(13,11,38,0.6) 100%)",
+            "radial-gradient(ellipse 30% 70% at 50% 50%, color-mix(in oklab, var(--color-void) 28%, transparent), transparent 85%), radial-gradient(ellipse 90% 95% at 50% 50%, transparent 65%, color-mix(in oklab, var(--color-void) 60%, transparent) 100%)",
         }}
       />
       <header className="relative z-10 flex shrink-0 flex-wrap items-center gap-x-2 gap-y-2.5 border-b border-line bg-void/75 px-3 py-2.5 backdrop-blur-md sm:h-16 sm:flex-nowrap sm:gap-3 sm:px-6 sm:py-0">
@@ -179,7 +179,7 @@ export function ChatPanel({ chat, onOpenSidebar, onOpenPanel, onTouched, showSid
           </button>
         )}
         <div className="min-w-0 flex-1">
-          <h1 className="truncate font-display text-[14px] font-medium tracking-[-0.01em] text-white sm:text-[15.5px]">{chat.title}</h1>
+          <h1 className="truncate font-display text-[14px] font-medium tracking-[-0.01em] text-strong sm:text-[15.5px]">{chat.title}</h1>
           <p className="mt-0.5 hidden truncate text-2xs text-faint tabular sm:block">
             {plural(chat.source_count ?? 0, "fuente", "fuentes")}, {plural(chat.message_count ?? 0, "mensaje", "mensajes")}
           </p>
@@ -223,13 +223,13 @@ export function ChatPanel({ chat, onOpenSidebar, onOpenPanel, onTouched, showSid
 
         {loadState === "loading" ? (
           <div className="mx-auto max-w-3xl space-y-8 px-4 py-10 sm:px-6" aria-label="Cargando mensajes">
-            <div className="ml-auto h-11 w-2/5 animate-pulse rounded-2xl bg-white/[0.04]" />
+            <div className="ml-auto h-11 w-2/5 animate-pulse rounded-2xl bg-tint/[0.04]" />
             <div className="flex gap-3.5">
-              <div className="size-8 animate-pulse rounded-full bg-white/[0.04]" />
+              <div className="size-8 animate-pulse rounded-full bg-tint/[0.04]" />
               <div className="flex-1 space-y-2.5">
-                <div className="h-3.5 w-11/12 animate-pulse rounded bg-white/[0.04]" />
-                <div className="h-3.5 w-9/12 animate-pulse rounded bg-white/[0.04]" />
-                <div className="h-3.5 w-10/12 animate-pulse rounded bg-white/[0.04]" />
+                <div className="h-3.5 w-11/12 animate-pulse rounded bg-tint/[0.04]" />
+                <div className="h-3.5 w-9/12 animate-pulse rounded bg-tint/[0.04]" />
+                <div className="h-3.5 w-10/12 animate-pulse rounded bg-tint/[0.04]" />
               </div>
             </div>
           </div>
