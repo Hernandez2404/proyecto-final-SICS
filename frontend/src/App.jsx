@@ -25,7 +25,7 @@ function OfflineScreen({ error, onRetry, onLogout }) {
         <span className="mx-auto grid size-14 place-items-center rounded-full border border-coral/40 bg-coral/10 text-coral">
           <WifiOff className="size-6" aria-hidden="true" />
         </span>
-        <h1 className="mt-6 font-display text-2xl font-medium tracking-[-0.02em] text-white">No hay conexión con el servidor</h1>
+        <h1 className="mt-6 font-display text-2xl font-medium tracking-[-0.02em] text-strong">No hay conexión con el servidor</h1>
         <p className="mt-3 text-[15px] leading-relaxed text-muted">{error}</p>
         <div className="mt-7 flex flex-wrap justify-center gap-2">
           <button type="button" onClick={onRetry} className={btnPrimary}>

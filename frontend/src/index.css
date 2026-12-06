@@ -14,6 +14,7 @@
   --font-sans: "Onest Variable", "Onest", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: ui-monospace, "Cascadia Code", "SF Mono", Consolas, "Liberation Mono", monospace;
 
+  /* Tema oscuro (por defecto). El claro redefine estas variables mas abajo. */
   --color-void: #0d0b26;
   --color-deep: #110f2e;
   --color-surface: #17143a;
@@ -21,13 +22,21 @@
   --color-line: #2a2558;
   --color-line-strong: #3a3478;
   --color-ink: #eeebff;
+  --color-strong: #ffffff;
   --color-muted: #a6a1d6;
   --color-faint: #7d78b3;
+  --color-tint: #ffffff;
   --color-uv: #9f8cff;
   --color-uv-strong: #7b63ff;
+  --color-uv-hover: #b1a1ff;
   --color-amber: #ffb454;
+  --color-amber-ink: #ffb454;
   --color-mint: #4fe0a8;
   --color-coral: #ff6b81;
+  --color-coral-hover: #ff8496;
+  --color-scrim: rgb(5 3 26 / 0.72);
+  --color-code: #0a0820;
+  --color-code-ink: #d9d5f7;
 
   --text-2xs: 0.6875rem;
   --text-2xs--line-height: 1rem;
@@ -83,11 +92,73 @@
   }
 }
 
+/* Sombras y brillos que dependen del tema (no son colores de utilidad). */
+:root {
+  --elev-strong: rgba(5, 3, 26, 0.85);
+  --elev-soft: rgba(0, 0, 0, 0.55);
+  --glow-uv: rgba(159, 140, 255, 0.8);
+}
+
+/* ==========================================================================
+   Tema claro "laboratorio": papel frio con tinta indigo. Las dos senales se
+   oscurecen para mantener contraste sobre blanco (violeta #6a50ee, ocre #d98200)
+   y los textos de estado usan variantes profundas (AA sobre fondo claro).
+   ========================================================================== */
+:root[data-theme="light"] {
+  color-scheme: light;
+  --color-void: #f4f3fb;
+  --color-deep: #fbfbfe;
+  --color-surface: #ffffff;
+  --color-raised: #ebe8f8;
+  --color-line: #e2def2;
+  --color-line-strong: #cbc5ea;
+  --color-ink: #1b1742;
+  --color-strong: #0e0b2b;
+  --color-muted: #55507c;
+  --color-faint: #78739e;
+  --color-tint: #1b1742;
+  --color-uv: #6a50ee;
+  --color-uv-strong: #5038d8;
+  --color-uv-hover: #5a40e2;
+  --color-amber: #d98200;
+  --color-amber-ink: #a05c00;
+  --color-mint: #087f57;
+  --color-coral: #d33a56;
+  --color-coral-hover: #bd2e49;
+  --color-scrim: rgb(27 23 66 / 0.28);
+  --color-code: #f1eff9;
+  --color-code-ink: #2b2560;
+  --elev-strong: rgba(52, 40, 130, 0.16);
+  --elev-soft: rgba(52, 40, 130, 0.12);
+  --glow-uv: rgba(106, 80, 238, 0.38);
+}
+
+/* Cambio de tema: el nuevo tema se expande en circulo desde el boton pulsado. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+::view-transition-new(root) {
+  animation: theme-reveal 700ms var(--ease-out-expo);
+}
+@keyframes theme-reveal {
+  from {
+    clip-path: circle(0 at var(--vt-x, 50%) var(--vt-y, 50%));
+  }
+  to {
+    clip-path: circle(var(--vt-r, 150vmax) at var(--vt-x, 50%) var(--vt-y, 50%));
+  }
+}
+
 @layer base {
   html {
     color-scheme: dark;
     -webkit-tap-highlight-color: transparent;
     text-size-adjust: 100%;
+  }
+  html[data-theme="light"] {
+    color-scheme: light;
   }
 
   body {
@@ -103,7 +174,7 @@
 
   ::selection {
     background: color-mix(in oklab, var(--color-uv) 45%, transparent);
-    color: #fff;
+    color: var(--color-strong);
   }
 
   :focus-visible {
@@ -212,7 +283,7 @@
     font-weight: 500;
     letter-spacing: -0.01em;
     line-height: 1.3;
-    color: #fff;
+    color: var(--color-strong);
   }
   .md-body h1 {
     font-size: 1.45rem;
@@ -228,7 +299,7 @@
     font-size: 1.02rem;
     font-weight: 650;
     margin: 1.35em 0 0.4em;
-    color: #fff;
+    color: var(--color-strong);
   }
   .md-body h4,
   .md-body h5,
@@ -240,7 +311,7 @@
   }
   .md-body strong {
     font-weight: 650;
-    color: #fff;
+    color: var(--color-strong);
   }
   .md-body a {
     color: var(--color-uv);
@@ -316,13 +387,13 @@
     border-radius: 6px;
     background: var(--color-raised);
     border: 1px solid var(--color-line);
-    color: #ddd8ff;
+    color: var(--color-code-ink);
   }
   .md-body pre {
     margin: 1em 0;
     padding: 1em 1.1em;
     border-radius: 12px;
-    background: #0a0820;
+    background: var(--color-code);
     border: 1px solid var(--color-line);
     overflow-x: auto;
     line-height: 1.6;
@@ -332,7 +403,7 @@
     border: 0;
     background: none;
     font-size: 0.84em;
-    color: #d9d5f7;
+    color: var(--color-code-ink);
   }
   .md-body .md-table-wrap {
     margin: 1.1em 0;
@@ -350,7 +421,7 @@
     position: sticky;
     top: 0;
     background: var(--color-raised);
-    color: #fff;
+    color: var(--color-strong);
     font-weight: 600;
     text-align: left;
     white-space: nowrap;
@@ -462,10 +533,10 @@
     width: 22px;
     height: 22px;
     margin-top: -6px;
-    box-shadow: 0 0 0 1.5px #fff, 0 0 18px rgba(255, 255, 255, 0.35);
+    box-shadow: 0 0 0 1.5px var(--color-strong), 0 0 18px color-mix(in oklab, var(--color-strong) 35%, transparent);
   }
   .range-alpha:focus-visible::-webkit-slider-thumb {
-    box-shadow: 0 0 0 1.5px #fff, 0 0 0 7px rgba(255, 255, 255, 0.18);
+    box-shadow: 0 0 0 1.5px var(--color-strong), 0 0 0 7px color-mix(in oklab, var(--color-strong) 18%, transparent);
   }
 
   /* Acordeon con altura animada (grid 0fr -> 1fr) */

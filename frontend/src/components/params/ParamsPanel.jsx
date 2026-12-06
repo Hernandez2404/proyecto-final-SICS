@@ -26,7 +26,7 @@ const tokens = (n) => `${new Intl.NumberFormat("es").format(n)} tokens`;
 function Section({ title, description, children }) {
   return (
     <section className="border-b border-line px-4 py-5 last:border-b-0 sm:px-5">
-      <h3 className="text-sm font-semibold text-white">{title}</h3>
+      <h3 className="text-sm font-semibold text-strong">{title}</h3>
       {description && <p className="mt-1 text-xs leading-relaxed text-muted">{description}</p>}
       <div className="mt-4 space-y-5">{children}</div>
     </section>
@@ -41,7 +41,7 @@ function RangeField({ label, value, min, max, step, onChange, format, ends, hint
         <label htmlFor={id} className="text-[13px] font-medium text-ink">
           {label}
         </label>
-        <output htmlFor={id} className="text-sm font-semibold text-white tabular">
+        <output htmlFor={id} className="text-sm font-semibold text-strong tabular">
           {format(value)}
         </output>
       </div>
@@ -141,13 +141,13 @@ function AlphaMixer({ value, onChange }) {
         <label htmlFor={id} className="text-[13px] font-medium text-ink">
           Balance semántico vs léxico TF-IDF
         </label>
-        <output htmlFor={id} className="text-sm font-semibold text-white tabular">
+        <output htmlFor={id} className="text-sm font-semibold text-strong tabular">
           α {value.toFixed(2)}
         </output>
       </div>
       <div className="mt-3 flex justify-between text-xs font-semibold tabular">
         <span className="text-uv">{sem} % semántica</span>
-        <span className="text-amber">{100 - sem} % léxica</span>
+        <span className="text-amber-ink">{100 - sem} % léxica</span>
       </div>
       <input
         id={id}
@@ -400,7 +400,7 @@ export function ParamsPanel({ chat, onChatUpdated, onDirtyChange }) {
                     aria-pressed={active}
                     className={cn(
                       "rounded-full border px-2.5 py-1 text-2xs transition-colors",
-                      active ? "border-uv/60 bg-uv/15 text-white" : "border-line text-muted hover:border-line-strong hover:text-ink",
+                      active ? "border-uv/60 bg-uv/15 text-strong" : "border-line text-muted hover:border-line-strong hover:text-ink",
                     )}
                   >
                     {r}

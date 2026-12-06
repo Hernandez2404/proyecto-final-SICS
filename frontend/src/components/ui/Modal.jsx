@@ -51,7 +51,7 @@ export function Modal({ open, onClose, labelledBy, className, children }) {
   return createPortal(
     <div className="fixed inset-0 z-[150] flex items-end justify-center p-0 sm:items-center sm:p-6">
       <div
-        className="absolute inset-0 animate-fade-in bg-[#05031a]/75 backdrop-blur-sm"
+        className="absolute inset-0 animate-fade-in bg-scrim backdrop-blur-sm"
         onClick={onClose}
         aria-hidden="true"
       />
@@ -62,7 +62,7 @@ export function Modal({ open, onClose, labelledBy, className, children }) {
         aria-labelledby={labelledBy}
         tabIndex={-1}
         className={cn(
-          "relative flex w-full animate-pop-in flex-col overflow-hidden rounded-t-2xl border border-line-strong bg-deep shadow-[0_40px_120px_-30px_rgba(0,0,0,0.9),0_0_0_1px_rgba(159,140,255,0.06)] focus:outline-none sm:rounded-2xl",
+          "relative flex w-full animate-pop-in flex-col overflow-hidden rounded-t-2xl border border-line-strong bg-deep shadow-[0_40px_120px_-30px_var(--elev-strong),0_0_0_1px_rgba(159,140,255,0.06)] focus:outline-none sm:rounded-2xl",
           className,
         )}
       >

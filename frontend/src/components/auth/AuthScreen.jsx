@@ -3,6 +3,7 @@ import { AtSign, CircleAlert, Eye, EyeOff, LoaderCircle, Lock, Mail, User } from
 import { useAuth } from "../../lib/auth.jsx";
 import { IS_MOCK, api } from "../../lib/api.js";
 import { useMediaQuery } from "../../lib/useMediaQuery.js";
+import { ThemeToggle } from "../ui/ThemeToggle.jsx";
 import { LatentField } from "../ui/LatentField.jsx";
 import { Wordmark } from "../ui/Logo.jsx";
 import { Segmented } from "../ui/Segmented.jsx";
@@ -50,7 +51,7 @@ function PasswordToggle({ visible, onToggle }) {
     <button
       type="button"
       onClick={onToggle}
-      className="inline-flex size-8 items-center justify-center rounded-md text-faint transition-colors hover:bg-white/5 hover:text-ink"
+      className="inline-flex size-8 items-center justify-center rounded-md text-faint transition-colors hover:bg-tint/5 hover:text-ink"
       aria-label={visible ? "Ocultar contraseña" : "Mostrar contraseña"}
       aria-pressed={visible}
     >
@@ -225,19 +226,22 @@ export function AuthScreen() {
         className="pointer-events-none fixed inset-0"
         style={{
           background: wide
-            ? "linear-gradient(90deg, rgba(13,11,38,0.94) 0%, rgba(13,11,38,0.78) 30%, rgba(13,11,38,0) 50%), radial-gradient(ellipse 80% 85% at 68% 50%, transparent 55%, rgba(13,11,38,0.85) 100%)"
-            : "radial-gradient(ellipse 60% 52% at 50% 54%, rgba(13,11,38,0.85) 0%, rgba(13,11,38,0.5) 60%, transparent 100%), radial-gradient(ellipse 90% 85% at 50% 50%, transparent 55%, rgba(13,11,38,0.85) 100%)",
+            ? "linear-gradient(90deg, color-mix(in oklab, var(--color-void) 94%, transparent) 0%, color-mix(in oklab, var(--color-void) 78%, transparent) 30%, color-mix(in oklab, var(--color-void) 0%, transparent) 50%), radial-gradient(ellipse 80% 85% at 68% 50%, transparent 55%, color-mix(in oklab, var(--color-void) 85%, transparent) 100%)"
+            : "radial-gradient(ellipse 60% 52% at 50% 54%, color-mix(in oklab, var(--color-void) 85%, transparent) 0%, color-mix(in oklab, var(--color-void) 50%, transparent) 60%, transparent 100%), radial-gradient(ellipse 90% 85% at 50% 50%, transparent 55%, color-mix(in oklab, var(--color-void) 85%, transparent) 100%)",
         }}
       />
 
       <header className="relative z-10 flex items-center justify-between gap-4 px-5 py-4 sm:px-8 sm:py-6 lg:px-[max(2.5rem,6vw)]">
         <Wordmark />
-        <HealthStatus />
+        <div className="flex items-center gap-2">
+          <HealthStatus />
+          <ThemeToggle className="size-9 rounded-full border border-line/80 bg-deep/60 backdrop-blur-md" />
+        </div>
       </header>
 
       <main className="relative z-10 flex min-h-[calc(100dvh-88px)] w-full flex-col justify-center px-5 pt-2 pb-24 sm:pb-28 lg:px-[max(2.5rem,6vw)] lg:pb-16">
        <div className="mx-auto w-full max-w-[440px] lg:mx-0">
-        <h1 className="animate-rise font-display text-[34px] leading-[1.06] font-semibold tracking-[-0.03em] text-white sm:text-[44px]">
+        <h1 className="animate-rise font-display text-[34px] leading-[1.06] font-semibold tracking-[-0.03em] text-strong sm:text-[44px]">
           Pregunta a tus documentos.
         </h1>
         <p className="mt-4 max-w-[38ch] animate-rise text-[15.5px] leading-relaxed text-muted [animation-delay:90ms]">
@@ -246,7 +250,7 @@ export function AuthScreen() {
 
         <section
           aria-label={mode === "login" ? "Iniciar sesión" : "Crear cuenta"}
-          className="relative mt-8 animate-pop-in rounded-[20px] border border-line-strong/80 bg-deep/80 p-5 shadow-[0_40px_100px_-40px_rgba(5,3,26,0.95),0_0_0_1px_rgba(159,140,255,0.04)_inset] backdrop-blur-xl [animation-delay:160ms] sm:p-7"
+          className="relative mt-8 animate-pop-in rounded-[20px] border border-line-strong/80 bg-deep/80 p-5 shadow-[0_40px_100px_-40px_var(--elev-strong),0_0_0_1px_rgba(159,140,255,0.04)_inset] backdrop-blur-xl [animation-delay:160ms] sm:p-7"
         >
           <span aria-hidden="true" className="absolute inset-x-8 -top-px h-px bg-fusion opacity-70" />
 

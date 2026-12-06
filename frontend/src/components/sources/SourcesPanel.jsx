@@ -29,7 +29,7 @@ const TYPE_META = {
 
 const STATUS_META = {
   indexed: { label: "Indexada", className: "bg-mint/10 text-mint", dot: "bg-mint" },
-  pending: { label: "Procesando", className: "bg-white/[0.06] text-muted", dot: "bg-muted animate-pulse" },
+  pending: { label: "Procesando", className: "bg-tint/[0.06] text-muted", dot: "bg-muted animate-pulse" },
   error: { label: "Error", className: "bg-coral/10 text-coral", dot: "bg-coral" },
 };
 
@@ -154,7 +154,7 @@ function SourceRow({ source, onPreview, onDelete }) {
   };
 
   return (
-    <li className="group animate-rise px-3 py-3 transition-colors hover:bg-white/[0.02]">
+    <li className="group animate-rise px-3 py-3 transition-colors hover:bg-tint/[0.02]">
       <div className="flex items-start gap-3">
         <span className="grid size-9 shrink-0 place-items-center rounded-lg border border-line bg-raised/70 text-muted">
           <Icon className="size-[17px]" aria-hidden="true" />
@@ -208,7 +208,7 @@ function SourceRow({ source, onPreview, onDelete }) {
             autoFocus
             onClick={doDelete}
             disabled={busy}
-            className="inline-flex h-7 items-center gap-1.5 rounded-md bg-coral px-2.5 text-xs font-semibold text-void hover:bg-[#ff8496] disabled:opacity-60"
+            className="inline-flex h-7 items-center gap-1.5 rounded-md bg-coral px-2.5 text-xs font-semibold text-void hover:bg-coral-hover disabled:opacity-60"
           >
             {busy && <LoaderCircle className="size-3 animate-spin" />}
             Eliminar
@@ -432,7 +432,7 @@ export function SourcesPanel({ chat, onSourcesChanged, onListChange }) {
         {state === "loading" ? (
           <div className="space-y-2">
             {[0, 1].map((i) => (
-              <div key={i} className="h-[62px] animate-pulse rounded-xl bg-white/[0.03]" />
+              <div key={i} className="h-[62px] animate-pulse rounded-xl bg-tint/[0.03]" />
             ))}
           </div>
         ) : state === "error" ? (

@@ -47,7 +47,7 @@ function NoChat({ onCreate, creating, onOpenSidebar, showSidebarButton }) {
       )}
       <div className="flex flex-1 flex-col items-center justify-center px-6 text-center">
         <LogoMark className="size-14 animate-pop-in" animated />
-        <h2 className="mt-6 font-display text-2xl font-medium tracking-[-0.02em] text-white">Crea tu primer chat</h2>
+        <h2 className="mt-6 font-display text-2xl font-medium tracking-[-0.02em] text-strong">Crea tu primer chat</h2>
         <p className="mt-3 max-w-[44ch] text-[15px] leading-relaxed text-muted">
           Cada chat es un espacio de trabajo con sus propias fuentes, parámetros e historial.
         </p>
@@ -202,7 +202,7 @@ export function Workspace() {
       <div
         className={cn(
           "fixed inset-y-0 left-0 z-40 w-[min(300px,86vw)] transition-transform duration-[380ms] ease-[var(--ease-out-expo)] lg:static lg:z-auto lg:w-[280px] lg:shrink-0 lg:translate-x-0",
-          sidebarOpen ? "translate-x-0 shadow-[30px_0_80px_-20px_rgba(0,0,0,0.7)]" : "-translate-x-full",
+          sidebarOpen ? "translate-x-0 shadow-[30px_0_80px_-20px_var(--elev-strong)]" : "-translate-x-full",
         )}
         inert={!isLg && !sidebarOpen}
       >
@@ -234,7 +234,7 @@ export function Workspace() {
       <div
         className={cn(
           "fixed inset-y-0 right-0 z-40 w-[min(400px,92vw)] transition-transform duration-[380ms] ease-[var(--ease-out-expo)] xl:static xl:z-auto xl:w-[380px] xl:shrink-0 xl:translate-x-0",
-          panelOpen ? "translate-x-0 shadow-[-30px_0_80px_-20px_rgba(0,0,0,0.7)]" : "translate-x-full",
+          panelOpen ? "translate-x-0 shadow-[-30px_0_80px_-20px_var(--elev-strong)]" : "translate-x-full",
         )}
         inert={!isXl && !panelOpen}
       >
@@ -256,7 +256,7 @@ export function Workspace() {
           setPanelOpen(false);
         }}
         className={cn(
-          "fixed inset-0 z-30 bg-[#05031a]/60 backdrop-blur-[2px] transition-opacity duration-300 xl:hidden",
+          "fixed inset-0 z-30 bg-scrim backdrop-blur-[2px] transition-opacity duration-300 xl:hidden",
           (sidebarOpen && !isLg) || (panelOpen && !isXl) ? "opacity-100" : "pointer-events-none opacity-0",
         )}
       />

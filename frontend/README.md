@@ -26,7 +26,15 @@ el servidor de desarrollo: el build de producción no lo incluye.
 - **Login:** `src/components/auth/LatentField.jsx` dibuja fragmentos de documentos en 3D. El texto
   que se escribe se proyecta con un embedding de bigramas y recupera sus top-k vecinos con la misma
   fusión del motor R2 (`0.65 · densa + 0.35 · léxica`).
-- Tokens en `src/index.css` (`@theme`). Se respeta `prefers-reduced-motion`.
+- **Temas claro y oscuro:** todos los colores son tokens en `src/index.css` (`@theme` para el oscuro y
+  `:root[data-theme="light"]` para el claro). El interruptor está en el login y en el pie de la barra
+  lateral, y el nuevo tema se expande en círculo desde el botón (View Transitions). La primera vez se
+  sigue la preferencia del sistema; luego se guarda en `localStorage` (`sics_rag_theme`). `index.html`
+  aplica el tema antes de pintar para evitar destellos. Usa `text-strong`, `bg-tint/…` y `bg-scrim`
+  en lugar de `text-white`, `bg-white/…` o colores fijos para que todo cambie con el tema.
+- **Fondo del chat:** el mismo campo 3D (`src/components/ui/LatentField.jsx`) dibuja las fuentes
+  indexadas del chat, reacciona a lo que se escribe e ilumina las fuentes citadas.
+- Se respeta `prefers-reduced-motion`.
 
 ## Estructura
 

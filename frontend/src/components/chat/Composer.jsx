@@ -49,8 +49,8 @@ export function Composer({ value, onChange, onSubmit, busy, mode, hasSources, on
             submit();
           }}
           className={cn(
-            "group relative rounded-2xl border bg-surface/90 shadow-[0_20px_60px_-30px_rgba(5,3,26,0.9)] backdrop-blur-md transition-[border-color,box-shadow] duration-300",
-            "border-line-strong/80 focus-within:border-uv/60 focus-within:shadow-[0_0_0_4px_rgba(159,140,255,0.1),0_20px_60px_-30px_rgba(5,3,26,0.9)]",
+            "group relative rounded-2xl border bg-surface/90 shadow-[0_20px_60px_-30px_var(--elev-strong)] backdrop-blur-md transition-[border-color,box-shadow] duration-300",
+            "border-line-strong/80 focus-within:border-uv/60 focus-within:shadow-[0_0_0_4px_rgba(159,140,255,0.1),0_20px_60px_-30px_var(--elev-strong)]",
           )}
         >
           <label htmlFor="composer" className="sr-only">
@@ -70,7 +70,7 @@ export function Composer({ value, onChange, onSubmit, busy, mode, hasSources, on
             <span
               className={cn(
                 "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-2xs font-medium",
-                isReport ? "border-uv/40 bg-uv/10 text-white" : "border-line bg-deep/60 text-muted",
+                isReport ? "border-uv/40 bg-uv/10 text-strong" : "border-line bg-deep/60 text-muted",
               )}
             >
               <ModeIcon className="size-3.5" aria-hidden="true" />
@@ -96,7 +96,7 @@ export function Composer({ value, onChange, onSubmit, busy, mode, hasSources, on
               className={cn(
                 "grid size-9 shrink-0 place-items-center rounded-full transition-[background-color,transform,box-shadow,opacity] duration-200",
                 canSend
-                  ? "bg-uv text-void shadow-[0_6px_20px_-6px_rgba(159,140,255,0.9)] hover:scale-105 hover:bg-[#b1a1ff] active:scale-95"
+                  ? "bg-uv text-void shadow-[0_6px_20px_-6px_var(--glow-uv)] hover:scale-105 hover:bg-uv-hover active:scale-95"
                   : "bg-raised text-faint",
               )}
             >

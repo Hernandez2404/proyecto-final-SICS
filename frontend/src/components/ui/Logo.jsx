@@ -29,7 +29,7 @@ export function Wordmark({ className, compact = false }) {
     <div className={cn("flex items-center gap-2.5", className)}>
       <LogoMark className="size-8" />
       <div className="leading-none">
-        <span className="block font-display text-[17px] font-semibold tracking-[0.02em] text-white">SICS</span>
+        <span className="block font-display text-[17px] font-semibold tracking-[0.02em] text-strong">SICS</span>
         {!compact && <span className="mt-1 block text-2xs text-muted">Cuaderno de investigación</span>}
       </div>
     </div>

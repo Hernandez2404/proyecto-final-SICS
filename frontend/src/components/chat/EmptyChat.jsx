@@ -36,7 +36,7 @@ export function EmptyChat({ hasSources, onOpenPanel, onSuggestion }) {
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col px-5 py-10 sm:py-16">
       <LogoMark className="size-12 animate-pop-in" animated />
-      <h2 className="mt-6 font-display text-[26px] leading-tight font-medium tracking-[-0.02em] text-white sm:text-[30px]">
+      <h2 className="mt-6 font-display text-[26px] leading-tight font-medium tracking-[-0.02em] text-strong sm:text-[30px]">
         ¿Qué quieres saber de tus fuentes?
       </h2>
       <p className="mt-3 max-w-[52ch] text-[15px] leading-relaxed text-muted">
@@ -49,7 +49,7 @@ export function EmptyChat({ hasSources, onOpenPanel, onSuggestion }) {
             <span
               className={cn(
                 "grid size-8 shrink-0 place-items-center rounded-full border text-sm font-semibold tabular",
-                s.done ? "border-mint/50 bg-mint/10 text-mint" : "border-line-strong text-white",
+                s.done ? "border-mint/50 bg-mint/10 text-mint" : "border-line-strong text-strong",
               )}
             >
               {i + 1}
