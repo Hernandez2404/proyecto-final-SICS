@@ -180,6 +180,15 @@
   background-size: 100% 100%, 26px 26px;
 }
 
+/* Resplandor superior del lienzo central; el campo 3D aporta la textura. */
+@utility latent-glow {
+  background-image: radial-gradient(
+    ellipse 70% 45% at 50% -10%,
+    color-mix(in oklab, var(--color-uv) 10%, transparent),
+    transparent 70%
+  );
+}
+
 @layer components {
   /* ---------- Markdown renderizado (respuestas, reportes y previsualizacion) ---------- */
   .md-body {

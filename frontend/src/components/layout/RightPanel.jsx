@@ -6,7 +6,7 @@ import { cn } from "../ui/cn.js";
 import { SourcesPanel } from "../sources/SourcesPanel.jsx";
 import { ParamsPanel } from "../params/ParamsPanel.jsx";
 
-export function RightPanel({ chat, tab, onTabChange, onChatUpdated, onSourcesChanged, onClose }) {
+export function RightPanel({ chat, tab, onTabChange, onChatUpdated, onSourcesChanged, onSourceList, onClose }) {
   const [dirty, setDirty] = useState(false);
   const [count, setCount] = useState(chat?.source_count ?? 0);
 
@@ -15,7 +15,13 @@ export function RightPanel({ chat, tab, onTabChange, onChatUpdated, onSourcesCha
     setDirty(false);
   }, [chat?.id, chat?.source_count]);
 
-  const onCountChange = useCallback((n) => setCount(n), []);
+  const onListChange = useCallback(
+    (chatId, list) => {
+      setCount(list.length);
+      onSourceList?.(chatId, list);
+    },
+    [onSourceList],
+  );
   const onDirtyChange = useCallback((d) => setDirty(d), []);
 
   const options = [
@@ -69,7 +75,7 @@ export function RightPanel({ chat, tab, onTabChange, onChatUpdated, onSourcesCha
             hidden={tab !== "sources"}
             className="min-h-0 flex-1 overflow-y-auto scroll-thin"
           >
-            <SourcesPanel key={chat.id} chat={chat} onSourcesChanged={onSourcesChanged} onCountChange={onCountChange} />
+            <SourcesPanel key={chat.id} chat={chat} onSourcesChanged={onSourcesChanged} onListChange={onListChange} />
           </div>
           <div
             role="tabpanel"

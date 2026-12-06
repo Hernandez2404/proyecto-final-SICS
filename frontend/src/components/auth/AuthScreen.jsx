@@ -3,7 +3,7 @@ import { AtSign, CircleAlert, Eye, EyeOff, LoaderCircle, Lock, Mail, User } from
 import { useAuth } from "../../lib/auth.jsx";
 import { IS_MOCK, api } from "../../lib/api.js";
 import { useMediaQuery } from "../../lib/useMediaQuery.js";
-import { LatentField } from "./LatentField.jsx";
+import { LatentField } from "../ui/LatentField.jsx";
 import { Wordmark } from "../ui/Logo.jsx";
 import { Segmented } from "../ui/Segmented.jsx";
 import { btnPrimary, inputBase } from "../ui/styles.js";

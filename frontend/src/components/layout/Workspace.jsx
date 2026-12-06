@@ -5,6 +5,7 @@ import { useAuth } from "../../lib/auth.jsx";
 import { useMediaQuery } from "../../lib/useMediaQuery.js";
 import { useToast } from "../ui/Toast.jsx";
 import { LogoMark } from "../ui/Logo.jsx";
+import { LatentField } from "../ui/LatentField.jsx";
 import { btnPrimary, iconBtn } from "../ui/styles.js";
 import { cn } from "../ui/cn.js";
 import { Sidebar } from "../sidebar/Sidebar.jsx";
@@ -21,9 +22,20 @@ function readActive() {
   }
 }
 
+const NO_DOCS = [];
+
 function NoChat({ onCreate, creating, onOpenSidebar, showSidebarButton }) {
   return (
-    <div className="flex h-full flex-col">
+    <div className="relative flex h-full flex-col">
+      <LatentField
+        className="pointer-events-none absolute inset-0 -z-10 size-full opacity-80"
+        docs={NO_DOCS}
+        labels={false}
+        idleProbe={false}
+        dust={90}
+        spread={0.4}
+        spreadY={0.4}
+      />
       {showSidebarButton && (
         <div className="flex h-16 items-center border-b border-line px-3">
           <button type="button" onClick={onOpenSidebar} className={iconBtn} aria-label="Abrir lista de chats">
@@ -59,6 +71,9 @@ export function Workspace() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [panelOpen, setPanelOpen] = useState(false);
   const [panelTab, setPanelTab] = useState("sources");
+  // Fuentes del chat activo, compartidas entre el panel derecho y el fondo 3D del chat.
+  const [sourceList, setSourceList] = useState({ chatId: null, list: null });
+  const onSourceList = useCallback((chatId, list) => setSourceList({ chatId, list }), []);
 
   const refreshChats = useCallback(
     async ({ silent = false } = {}) => {
@@ -192,7 +207,7 @@ export function Workspace() {
         {sidebar}
       </div>
 
-      <main className="relative flex min-w-0 flex-1 flex-col latent-grid">
+      <main className="relative isolate flex min-w-0 flex-1 flex-col overflow-hidden latent-glow">
         {loadingChats ? (
           <div className="flex flex-1 items-center justify-center">
             <LogoMark className="size-10" animated />
@@ -206,6 +221,7 @@ export function Workspace() {
             onTouched={touch}
             showSidebarButton={!isLg}
             showPanelButton={!isXl}
+            sources={sourceList.chatId === activeChat.id ? sourceList.list : null}
           />
         ) : (
           <NoChat onCreate={createChat} creating={creating} onOpenSidebar={() => setSidebarOpen(true)} showSidebarButton={!isLg} />
@@ -226,6 +242,7 @@ export function Workspace() {
           onTabChange={setPanelTab}
           onChatUpdated={replaceChat}
           onSourcesChanged={touch}
+          onSourceList={onSourceList}
           onClose={isXl ? undefined : () => setPanelOpen(false)}
         />
       </div>
