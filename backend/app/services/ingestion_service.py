@@ -7,6 +7,10 @@ from pathlib import Path
 import re
 import shutil
 import socket
+import subprocess
+import sys
+import tempfile
+import threading
 from typing import Any
 from urllib.parse import urlparse
 
@@ -19,7 +23,6 @@ import pymupdf as fitz
 from google import genai
 from google.genai import types
 import httpx
-import pymupdf4llm
 import trafilatura
 
 from app.core.config import settings
@@ -216,18 +219,88 @@ def _convert_docx_to_markdown(file_path: Path, original_name: str) -> str:
     return markdown
 
 
+_PDF_SEMAPHORE = threading.BoundedSemaphore(max(1, settings.PDF_MAX_CONCURRENT_CONVERSIONS))
+
+_PYMUPDF4LLM_WORKER_SCRIPT = (
+    "import pathlib, sys, pymupdf4llm; "
+    "pdf_path, out_path, glim = sys.argv[1], sys.argv[2], int(sys.argv[3]); "
+    "md = pymupdf4llm.to_markdown("
+    "pdf_path, show_progress=False, graphics_limit=(glim if glim > 0 else None)"
+    "); "
+    "pathlib.Path(out_path).write_text(md or '', encoding='utf-8')"
+)
+
+
+def _extract_pdf_plain_text(file_path: Path) -> str:
+    pages: list[str] = []
+    with fitz.open(str(file_path)) as doc:
+        for idx, page in enumerate(doc, start=1):
+            page_text = page.get_text("text").strip()
+            if page_text:
+                pages.append(f"## Pagina {idx}\n\n{page_text}")
+    return "\n\n".join(pages)
+
+
+def _run_pymupdf4llm_isolated(
+    file_path: Path,
+    timeout_seconds: int,
+    graphics_limit: int,
+) -> str:
+    """
+    Ejecuta pymupdf4llm en un subproceso aislado con timeout duro y semáforo de concurrencia.
+    Si el PDF dispara un bucle patológico en análisis de tablas/gráficos, el proceso hijo
+    se termina limpiamente sin consumir CPU residual ni congelar el backend.
+    """
+    with _PDF_SEMAPHORE:
+        with tempfile.TemporaryDirectory(prefix="sics_pdf_") as tmp_dir:
+            out_md = Path(tmp_dir) / "output.md"
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    "-c",
+                    _PYMUPDF4LLM_WORKER_SCRIPT,
+                    str(file_path),
+                    str(out_md),
+                    str(graphics_limit),
+                ],
+                capture_output=True,
+                text=True,
+                timeout=timeout_seconds,
+                check=False,
+            )
+            if proc.returncode != 0:
+                stderr_snippet = (proc.stderr or "").strip()[:240]
+                raise RuntimeError(
+                    f"pymupdf4llm finalizo con codigo {proc.returncode}: {stderr_snippet}"
+                )
+            if not out_md.is_file():
+                raise RuntimeError("pymupdf4llm no genero archivo de salida Markdown.")
+            return out_md.read_text(encoding="utf-8")
+
+
 def _convert_pdf_script(file_path: Path, original_name: str) -> str:
+    timeout_s = max(5, int(settings.PDF_SCRIPT_TIMEOUT_SECONDS))
+    graphics_limit = max(0, int(settings.PDF_GRAPHICS_LIMIT))
     try:
-        md_text = pymupdf4llm.to_markdown(str(file_path))
+        md_text = _run_pymupdf4llm_isolated(
+            file_path=file_path,
+            timeout_seconds=timeout_s,
+            graphics_limit=graphics_limit,
+        )
+    except subprocess.TimeoutExpired:
+        logger.warning(
+            "pymupdf4llm excedio %ss sobre %s; subproceso terminado y aplicando fallback PyMuPDF plano.",
+            timeout_s,
+            original_name,
+        )
+        md_text = _extract_pdf_plain_text(file_path)
     except Exception as exc:
-        logger.warning("pymupdf4llm fallo sobre %s (%s); usando fallback PyMuPDF plano.", original_name, exc)
-        pages: list[str] = []
-        with fitz.open(str(file_path)) as doc:
-            for idx, page in enumerate(doc, start=1):
-                page_text = page.get_text("text").strip()
-                if page_text:
-                    pages.append(f"## Pagina {idx}\n\n{page_text}")
-        md_text = "\n\n".join(pages)
+        logger.warning(
+            "pymupdf4llm fallo sobre %s (%s); usando fallback PyMuPDF plano.",
+            original_name,
+            exc,
+        )
+        md_text = _extract_pdf_plain_text(file_path)
 
     normalized = _normalize_markdown(md_text or "")
     visible_chars = len(re.sub(r"\s+", "", normalized))

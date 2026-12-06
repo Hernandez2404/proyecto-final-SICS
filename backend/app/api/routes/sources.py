@@ -60,14 +60,15 @@ def _get_owned_source(db: Session, chat: Chat, source_id: str) -> Source:
     return source
 
 
-async def _save_upload_with_limit(upload: UploadFile, target_path: Path) -> int:
+def _save_upload_with_limit(upload: UploadFile, target_path: Path) -> int:
     max_bytes = settings.max_upload_size_bytes
     total_written = 0
     chunk_size = 1024 * 1024  # 1 MB
     try:
+        upload.file.seek(0)
         with target_path.open("wb") as fh:
             while True:
-                chunk = await upload.read(chunk_size)
+                chunk = upload.file.read(chunk_size)
                 if not chunk:
                     break
                 total_written += len(chunk)
@@ -81,7 +82,7 @@ async def _save_upload_with_limit(upload: UploadFile, target_path: Path) -> int:
         target_path.unlink(missing_ok=True)
         raise
     finally:
-        await upload.close()
+        upload.file.close()
 
     if total_written == 0:
         target_path.unlink(missing_ok=True)
@@ -114,7 +115,7 @@ def list_sources(
     status_code=status.HTTP_201_CREATED,
     summary="Subir documento o tabla y convertir a Markdown",
 )
-async def upload_source(
+def upload_source(
     file: UploadFile = File(...),
     ingestion_mode: Literal["script", "llm"] | None = Form(default=None),
     chat: Chat = Depends(get_owned_chat),
@@ -123,7 +124,7 @@ async def upload_source(
     original_name = sanitize_filename(file.filename or "documento")
     ext = Path(original_name).suffix.lower()
     if ext not in ALLOWED_EXTENSIONS:
-        await file.close()
+        file.file.close()
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Formato '{ext or 'sin extension'}' no permitido. Usa PDF, DOCX, TXT, MD, CSV o XLSX.",
@@ -134,7 +135,7 @@ async def upload_source(
 
     # Validar configuracion LLM multimodal antes de guardar archivo si se requiere para PDF
     if ext == ".pdf" and effective_mode == "llm" and not settings.GEMINI_API_KEY.strip():
-        await file.close()
+        file.file.close()
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="El modo LLM multimodal requiere configurar GEMINI_API_KEY en el archivo .env del servidor.",
@@ -145,7 +146,7 @@ async def upload_source(
     original_path = storage_dir / f"{source_id}_orig{ext}"
     markdown_path = storage_dir / f"{source_id}.md"
 
-    await _save_upload_with_limit(file, original_path)
+    _save_upload_with_limit(file, original_path)
 
     default_source_type = "tabular" if ext in TABULAR_EXTENSIONS else "file"
     source = Source(
