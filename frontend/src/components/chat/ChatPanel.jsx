@@ -1,0 +1,229 @@
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { CircleAlert, FileChartColumn, Info, Menu, MessageCircleQuestion, PanelRightOpen, RotateCcw } from "lucide-react";
+import { api } from "../../lib/api.js";
+import { useToast } from "../ui/Toast.jsx";
+import { Segmented } from "../ui/Segmented.jsx";
+import { iconBtn } from "../ui/styles.js";
+import { cn } from "../ui/cn.js";
+import { plural } from "../../lib/format.js";
+import { AssistantMessage, UserMessage } from "./Message.jsx";
+import { RetrievalLoader } from "./RetrievalLoader.jsx";
+import { Composer } from "./Composer.jsx";
+import { EmptyChat } from "./EmptyChat.jsx";
+
+const MODE_OPTIONS = [
+  {
+    value: "chat",
+    icon: MessageCircleQuestion,
+    iconClass: "text-uv",
+    title: "Respuesta breve a una pregunta concreta",
+    label: "Consulta puntual",
+  },
+  {
+    value: "report",
+    icon: FileChartColumn,
+    iconClass: "text-uv",
+    title: "Documento con secciones, tablas y citas",
+    label: "Reporte estructurado",
+  },
+];
+
+export function ChatPanel({ chat, onOpenSidebar, onOpenPanel, onTouched, showSidebarButton, showPanelButton }) {
+  const toast = useToast();
+  const [messages, setMessages] = useState([]);
+  const [loadState, setLoadState] = useState("loading"); // loading | ready | unavailable | error
+  const [loadError, setLoadError] = useState(null);
+  const [pending, setPending] = useState(null);
+  const [draft, setDraft] = useState("");
+  const [mode, setMode] = useState(chat.config?.output_mode || "chat");
+  const scrollRef = useRef(null);
+  const inputRef = useRef(null);
+  const firstScroll = useRef(true);
+
+  // El modo por defecto viene de la configuracion del chat; el selector lo sobrescribe por mensaje.
+  useEffect(() => {
+    setMode(chat.config?.output_mode || "chat");
+  }, [chat.config?.output_mode]);
+
+  const load = useCallback(async () => {
+    setLoadState("loading");
+    setLoadError(null);
+    try {
+      const list = await api.listMessages(chat.id);
+      setMessages(Array.isArray(list) ? list : []);
+      setLoadState("ready");
+    } catch (err) {
+      if (err.notAvailable) {
+        setMessages([]);
+        setLoadState("unavailable");
+      } else if (err.status !== 401) {
+        setLoadError(err.message);
+        setLoadState("error");
+      }
+    }
+  }, [chat.id]);
+
+  useEffect(() => {
+    firstScroll.current = true;
+    load();
+  }, [load]);
+
+  // Desplazamiento al final: instantaneo al cargar, suave con mensajes nuevos.
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (!el || loadState === "loading") return;
+    if (messages.length === 0 && !pending) {
+      el.scrollTop = 0; // el estado vacio se lee desde arriba
+      return;
+    }
+    el.scrollTo({ top: el.scrollHeight, behavior: firstScroll.current ? "auto" : "smooth" });
+    firstScroll.current = false;
+  }, [messages.length, pending, loadState]);
+
+  const send = useCallback(
+    async (content, sendMode) => {
+      const tempId = `local-${Date.now()}`;
+      const temp = {
+        id: tempId,
+        role: "user",
+        content,
+        output_mode: sendMode,
+        citations: [],
+        created_at: new Date().toISOString(),
+        local: "sending",
+      };
+      setMessages((list) => [...list, temp]);
+      setPending({ mode: sendMode });
+      setDraft("");
+      try {
+        const res = await api.sendMessage(chat.id, content, sendMode);
+        setMessages((list) => [...list.filter((m) => m.id !== tempId), res.user_message, res.assistant_message]);
+        if (loadState !== "ready") setLoadState("ready");
+        onTouched?.();
+      } catch (err) {
+        if (err.status === 401) return;
+        setMessages((list) => list.map((m) => (m.id === tempId ? { ...m, local: "error", error: err.message } : m)));
+      } finally {
+        setPending(null);
+      }
+    },
+    [chat.id, onTouched, loadState],
+  );
+
+  const retry = (msg) => {
+    setMessages((list) => list.filter((m) => m.id !== msg.id));
+    send(msg.content, msg.output_mode);
+  };
+
+  const discard = (msg) => setMessages((list) => list.filter((m) => m.id !== msg.id));
+
+  const onSuggestion = (text, suggestionMode) => {
+    setMode(suggestionMode);
+    setDraft(text);
+    requestAnimationFrame(() => inputRef.current?.focus());
+  };
+
+  const hasSources = (chat.source_count ?? 0) > 0;
+  const alpha = chat.config?.hybrid_alpha ?? 0.65;
+  const isEmpty = loadState !== "loading" && messages.length === 0 && !pending;
+
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <header className="relative z-10 flex shrink-0 flex-wrap items-center gap-x-2 gap-y-2.5 border-b border-line bg-void/75 px-3 py-2.5 backdrop-blur-md sm:h-16 sm:flex-nowrap sm:gap-3 sm:px-6 sm:py-0">
+        {showSidebarButton && (
+          <button type="button" onClick={onOpenSidebar} className={iconBtn} aria-label="Abrir lista de chats">
+            <Menu className="size-[19px]" />
+          </button>
+        )}
+        <div className="min-w-0 flex-1">
+          <h1 className="truncate font-display text-[14px] font-medium tracking-[-0.01em] text-white sm:text-[15.5px]">{chat.title}</h1>
+          <p className="mt-0.5 hidden truncate text-2xs text-faint tabular sm:block">
+            {plural(chat.source_count ?? 0, "fuente", "fuentes")}, {plural(chat.message_count ?? 0, "mensaje", "mensajes")}
+          </p>
+        </div>
+        <Segmented
+          label="Modo de salida para el próximo mensaje"
+          options={MODE_OPTIONS}
+          value={mode}
+          onChange={setMode}
+          size="sm"
+          className="order-last w-full sm:order-none sm:w-[376px] sm:shrink-0"
+        />
+        {showPanelButton && (
+          <button type="button" onClick={() => onOpenPanel("sources")} className={iconBtn} aria-label="Abrir fuentes y parámetros">
+            <PanelRightOpen className="size-[19px]" />
+          </button>
+        )}
+      </header>
+
+      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto scroll-thin" aria-busy={loadState === "loading"}>
+        {loadState === "unavailable" && (
+          <div className="mx-auto mt-4 max-w-3xl px-4 sm:px-6">
+            <p className="flex items-start gap-2 rounded-xl border border-line-strong bg-surface/70 px-3.5 py-2.5 text-[13px] text-muted">
+              <Info className="mt-0.5 size-4 shrink-0 text-uv" aria-hidden="true" />
+              El historial de mensajes todavía no está disponible en el servidor. Podrás conversar cuando se habilite el módulo de consultas.
+            </p>
+          </div>
+        )}
+        {loadState === "error" && (
+          <div className="mx-auto mt-6 max-w-3xl px-4 sm:px-6">
+            <div className="flex flex-wrap items-center gap-3 rounded-xl border border-coral/35 bg-coral/[0.07] px-4 py-3 text-[13px] text-ink">
+              <CircleAlert className="size-4 shrink-0 text-coral" aria-hidden="true" />
+              <span className="flex-1">No se pudo cargar el historial. {loadError}</span>
+              <button type="button" onClick={load} className="inline-flex items-center gap-1.5 font-medium text-ink hover:text-uv">
+                <RotateCcw className="size-3.5" aria-hidden="true" />
+                Reintentar
+              </button>
+            </div>
+          </div>
+        )}
+
+        {loadState === "loading" ? (
+          <div className="mx-auto max-w-3xl space-y-8 px-4 py-10 sm:px-6" aria-label="Cargando mensajes">
+            <div className="ml-auto h-11 w-2/5 animate-pulse rounded-2xl bg-white/[0.04]" />
+            <div className="flex gap-3.5">
+              <div className="size-8 animate-pulse rounded-full bg-white/[0.04]" />
+              <div className="flex-1 space-y-2.5">
+                <div className="h-3.5 w-11/12 animate-pulse rounded bg-white/[0.04]" />
+                <div className="h-3.5 w-9/12 animate-pulse rounded bg-white/[0.04]" />
+                <div className="h-3.5 w-10/12 animate-pulse rounded bg-white/[0.04]" />
+              </div>
+            </div>
+          </div>
+        ) : isEmpty && loadState !== "error" ? (
+          <EmptyChat hasSources={hasSources} onOpenPanel={onOpenPanel} onSuggestion={onSuggestion} />
+        ) : (
+          <div className="mx-auto max-w-3xl space-y-8 px-4 pt-8 pb-6 sm:px-6">
+            {messages.map((m) =>
+              m.role === "user" ? (
+                <UserMessage key={m.id} message={m} onRetry={retry} onDiscard={discard} />
+              ) : (
+                <AssistantMessage key={m.id} message={m} chatId={chat.id} chatTitle={chat.title} alpha={alpha} />
+              ),
+            )}
+            {pending && <RetrievalLoader mode={pending.mode} />}
+          </div>
+        )}
+      </div>
+
+      <div className={cn("relative", "before:pointer-events-none before:absolute before:inset-x-0 before:-top-8 before:h-8 before:bg-gradient-to-t before:from-void before:to-transparent")}>
+        <Composer
+          value={draft}
+          onChange={setDraft}
+          onSubmit={(text) => {
+            if (pending) {
+              toast.info("Espera a que termine la respuesta actual.");
+              return;
+            }
+            send(text, mode);
+          }}
+          busy={!!pending}
+          mode={mode}
+          hasSources={hasSources}
+          onAddSources={() => onOpenPanel("sources")}
+          inputRef={inputRef}
+        />
+      </div>
+    </div>
+  );
+}
