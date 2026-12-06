@@ -147,7 +147,7 @@ export function ChatPanel({ chat, onOpenSidebar, onOpenPanel, onTouched, showSid
       {/* Fondo 3D: la consulta que se escribe busca en las fuentes; al enviar, recupera; al
           responder, se iluminan las fuentes citadas. Sin etiquetas para no competir con el texto. */}
       <LatentField
-        className="pointer-events-none absolute inset-0 -z-10 size-full opacity-80"
+        className="pointer-events-none absolute inset-0 -z-10 size-full"
         docs={fieldDocs}
         query={pending ? pending.content : draft}
         intensity={pending ? 2 : draft.trim() ? 1 : 0}
@@ -156,16 +156,20 @@ export function ChatPanel({ chat, onOpenSidebar, onOpenPanel, onTouched, showSid
         labels={false}
         idleProbe={false}
         highlight={citedFlash}
-        dust={72}
-        spread={0.4}
-        spreadY={0.38}
+        dust={80}
+        presence={1.7}
+        quietZone={400}
+        nebula
+        spread={0.46}
+        spreadY={0.42}
       />
+      {/* Velo suave tras la columna de lectura: el campo se ve completo en los margenes. */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 -z-10"
         style={{
           background:
-            "radial-gradient(ellipse 34% 60% at 50% 50%, rgba(13,11,38,0.45), transparent 80%), radial-gradient(ellipse 85% 90% at 50% 50%, transparent 60%, rgba(13,11,38,0.7) 100%)",
+            "radial-gradient(ellipse 30% 70% at 50% 50%, rgba(13,11,38,0.28), transparent 85%), radial-gradient(ellipse 90% 95% at 50% 50%, transparent 65%, rgba(13,11,38,0.6) 100%)",
         }}
       />
       <header className="relative z-10 flex shrink-0 flex-wrap items-center gap-x-2 gap-y-2.5 border-b border-line bg-void/75 px-3 py-2.5 backdrop-blur-md sm:h-16 sm:flex-nowrap sm:gap-3 sm:px-6 sm:py-0">

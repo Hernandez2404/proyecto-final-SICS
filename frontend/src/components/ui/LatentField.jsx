@@ -12,7 +12,8 @@ import { useEffect, useRef } from "react";
 // conserva su lugar cuando se agregan o quitan otras fuentes.
 // =============================================================================
 
-export const DEMO_DOCS = [
+// Documentos de ejemplo para el login (no se exporta: asi Fast Refresh puede recargar el modulo).
+const DEMO_DOCS = [
   "reglamento_estudiantil.pdf",
   "inventario_2026.xlsx",
   "manual_operaciones.docx",
@@ -172,6 +173,9 @@ function buildDust(count) {
  * @param labels     muestra etiquetas de los vecinos (solo en el login).
  * @param idleProbe  la sonda orbita aunque no haya texto (login) o se oculta (chat).
  * @param highlight  { ids: [docId], at: timestamp }: ilumina documentos citados.
+ * @param presence   multiplica brillo y tamano de puntos y aristas (fondo del chat > 1).
+ * @param quietZone  semiancho en px de la columna de lectura, donde el campo se atenua.
+ * @param nebula     dibuja nebulosas suaves por documento (profundidad sin ruido visual).
  * @param centerX, spread, spreadY  encuadre del campo en el lienzo.
  */
 export function LatentField({
@@ -184,6 +188,9 @@ export function LatentField({
   idleProbe = true,
   highlight = null,
   dust = 46,
+  presence = 1,
+  quietZone = 0,
+  nebula = false,
   centerX = 0.5,
   spread = 0.42,
   spreadY = 0.4,
@@ -191,7 +198,7 @@ export function LatentField({
 }) {
   const canvasRef = useRef(null);
   const propsRef = useRef(null);
-  propsRef.current = { docs, query, intensity, k, alpha, labels, idleProbe, highlight, centerX, spread, spreadY };
+  propsRef.current = { docs, query, intensity, k, alpha, labels, idleProbe, highlight, presence, quietZone, nebula, centerX, spread, spreadY };
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -387,13 +394,48 @@ export function LatentField({
       ctx.clearRect(0, 0, w, h);
       ctx.globalAlpha = intro;
 
+      // Zona de lectura: detras de la columna de texto el campo baja a la mitad de brillo.
+      const qz = P.quietZone;
+      const quiet = (x) => {
+        if (!qz) return 1;
+        const q = Math.min(Math.max((Math.abs(x - cx) - qz * 0.7) / (qz * 0.45), 0), 1);
+        return 0.45 + 0.55 * q * q * (3 - 2 * q);
+      };
+
+      // Nebulosas: luz suave y de baja frecuencia (no compite con el texto) que da profundidad.
+      // Dos ambientales fijas y una por documento, que se intensifica si fue citado.
+      if (P.nebula) {
+        const c = new Float32Array(3);
+        const scale = Math.min(Rx, Ry) / 300;
+        const glowAt = (x, y, z, radius, color, a) => {
+          project(x, y, z, c, 0);
+          const rad = radius * c[2] * scale;
+          const g = ctx.createRadialGradient(c[0], c[1], 0, c[0], c[1], rad);
+          g.addColorStop(0, rgba(color, a));
+          g.addColorStop(0.55, rgba(color, a * 0.35));
+          g.addColorStop(1, rgba(color, 0));
+          ctx.fillStyle = g;
+          ctx.fillRect(c[0] - rad, c[1] - rad, rad * 2, rad * 2);
+        };
+        glowAt(-0.75, 0.25, 0.35, 300, [123, 99, 255], 0.17);
+        glowAt(0.8, -0.3, -0.25, 270, [96, 72, 220], 0.15);
+        glowAt(0.1, 0.55, -0.6, 220, [255, 180, 84], 0.045);
+        built.forEach((b, di) => {
+          const grow = reduce ? 1 : easeOut((now - b.born) / 1600);
+          const lit = hlDocs.has(di) ? hlFactor : 0;
+          glowAt(b.center[0], b.center[1], b.center[2], (110 + Math.sqrt(b.points.length) * 18) * grow, UV, (0.13 + lit * 0.12) * grow);
+        });
+      }
+
       // Aristas de cada constelacion.
       ctx.lineWidth = 1;
       for (const [a, b] of edges) {
         const sa = proj[a * 3 + 2];
         const lit = points[a].doc >= 0 && hlDocs.has(points[a].doc) ? hlFactor : 0;
-        const base = points[a].doc < 0 ? 0.045 : 0.075;
-        ctx.strokeStyle = lit > 0 ? rgba(mix(MUTED, UV, lit), base + 0.09 * (sa - 0.75) + lit * 0.4) : rgba(MUTED, (base + 0.09 * (sa - 0.75)) * bloom[a]);
+        const base = (points[a].doc < 0 ? 0.045 : 0.075) * P.presence;
+        const qa = quiet((proj[a * 3] + proj[b * 3]) / 2);
+        ctx.lineWidth = 1 + lit * 0.6;
+        ctx.strokeStyle = lit > 0 ? rgba(mix(MUTED, UV, lit), (base + 0.09 * (sa - 0.75) + lit * 0.45) * qa) : rgba(MUTED, (base + 0.09 * (sa - 0.75)) * bloom[a] * qa);
         ctx.beginPath();
         ctx.moveTo(proj[a * 3], proj[a * 3 + 1]);
         ctx.lineTo(proj[b * 3], proj[b * 3 + 1]);
@@ -456,15 +498,11 @@ export function LatentField({
         const glow = Math.min(1, dense[i] * 1.4) * pv * (p.doc >= 0 ? 1 : 0.5);
         const lit = p.doc >= 0 && hlDocs.has(p.doc) ? hlFactor : 0;
         let c = glow > 0.05 ? mix(MUTED, UV, glow) : MUTED;
-        if (lit > 0) c = mix(c, INK, lit * 0.8);
-        const a = ((p.doc < 0 ? 0.2 : 0.36) + depth * 0.45 + glow * 0.3 + lit * 0.4) * bloom[i];
-        const r = p.size * 1.3 * s * (1 + glow * 0.5 + lit * 0.6) * (0.4 + 0.6 * bloom[i]);
-        if (lit > 0.05) {
-          ctx.fillStyle = rgba(UV, 0.18 * lit);
-          ctx.beginPath();
-          ctx.arc(x, y, r * 4, 0, Math.PI * 2);
-          ctx.fill();
-        }
+        if (lit > 0) c = mix(c, UV, lit * 0.9);
+        // Fuentes citadas: solo cambian de tono y brillo (sin halos que compitan con el texto).
+        const qa = quiet(x);
+        const a = ((p.doc < 0 ? 0.2 : 0.36) * P.presence + depth * 0.45 + glow * 0.3 + lit * 0.25) * bloom[i] * qa;
+        const r = p.size * 1.3 * Math.sqrt(P.presence) * s * (1 + glow * 0.5) * (0.4 + 0.6 * bloom[i]);
         ctx.fillStyle = rgba(c, a);
         ctx.beginPath();
         ctx.arc(x, y, r, 0, Math.PI * 2);

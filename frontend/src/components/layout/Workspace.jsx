@@ -28,11 +28,13 @@ function NoChat({ onCreate, creating, onOpenSidebar, showSidebarButton }) {
   return (
     <div className="relative flex h-full flex-col">
       <LatentField
-        className="pointer-events-none absolute inset-0 -z-10 size-full opacity-80"
+        className="pointer-events-none absolute inset-0 -z-10 size-full"
         docs={NO_DOCS}
         labels={false}
         idleProbe={false}
         dust={90}
+        presence={1.7}
+        nebula
         spread={0.4}
         spreadY={0.4}
       />
