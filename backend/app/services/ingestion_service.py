@@ -15,7 +15,7 @@ from docx.oxml.table import CT_Tbl
 from docx.oxml.text.paragraph import CT_P
 from docx.table import Table
 from docx.text.paragraph import Paragraph
-import fitz  # PyMuPDF
+import pymupdf as fitz
 from google import genai
 from google.genai import types
 import httpx
@@ -259,6 +259,7 @@ def _call_gemini_pdf_batch(client: genai.Client, pdf_bytes: bytes, page_label: s
         config=types.GenerateContentConfig(
             temperature=0.0,
             max_output_tokens=8192,
+            thinking_config=types.ThinkingConfig(thinking_budget=0),
         ),
     )
     text = (resp.text or "").strip()
