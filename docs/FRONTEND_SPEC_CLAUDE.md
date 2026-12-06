@@ -301,6 +301,7 @@ Todas las rutas requieren JWT y verifican propiedad del `chat_id`.
       "content": "Segun el archivo de inventario...",
       "citations": [
         {
+          "chunk_id": "source-uuid::c0001",
           "source_id": "source-uuid",
           "source_name": "inventario_2026.xlsx",
           "locator": "inventario_2026.xlsx | Resumen Estadistico | L1-L28",
@@ -342,6 +343,107 @@ Todas las rutas requieren JWT y verifican propiedad del `chat_id`.
 - **200 OK:**
   - `Content-Type: text/markdown; charset=utf-8`
   - `Content-Disposition: attachment; filename="reporte_<chat_slug>_<fecha>.md"`
+
+---
+
+### 3.6 Espacio Vectorial 3D (`/api/chats/{chat_id}/vector-space`) `[ACTIVO - Explorador 3D]`
+
+Todas las rutas requieren JWT, aplican aislamiento estricto por `(user_id, chat_id)` y devuelven `404` sobre chats ajenos o inexistentes. Las respuestas grandes se comprimen automaticamente con `GZipMiddleware`.
+
+#### `GET /api/chats/{chat_id}/vector-space`
+- Devuelve la nube 3D proyectada del indice del chat (`PCA` en `hybrid_r2`, `TruncatedSVD` LSA sobre TF-IDF en `mock`) junto con estadisticas del indice.
+- **Query params:** `include_excerpt` (bool, default `true`; extracto de hasta 160 caracteres por punto).
+- **Caching / tiempo real:** devuelve `ETag: "<index_version>"` y `Cache-Control: private, no-cache`. Si la peticion incluye `If-None-Match` igual al `ETag` vigente, responde `304 Not Modified` sin cuerpo.
+- **200 OK:**
+  ```json
+  {
+    "chat_id": "chat-uuid",
+    "index_version": "1733500000123456789-24871203",
+    "backend": "hybrid_r2",
+    "embedding": { "model": "gemini-embedding-001", "dimensions": 3072, "normalized": true },
+    "lexical": { "method": "tfidf", "ngram_range": [1, 2] },
+    "projection": {
+      "method": "pca",
+      "components": 3,
+      "explained_variance_ratio": [0.1123, 0.0684, 0.0521],
+      "explained_variance_total": 0.2328
+    },
+    "stats": {
+      "total_chunks": 69,
+      "total_tokens": 41230,
+      "total_sources": 3,
+      "avg_tokens_per_chunk": 597.5,
+      "index_size_bytes": 812345,
+      "updated_at": "2026-12-06T18:10:00Z",
+      "truncated": false,
+      "sources_missing_in_index": []
+    },
+    "sources": [
+      { "source_id": "src-1", "source_name": "reglamento.pdf", "chunk_count": 42, "tokens": 25100 }
+    ],
+    "points": [
+      {
+        "chunk_id": "src-1::c0001",
+        "source_id": "src-1",
+        "source_name": "reglamento.pdf",
+        "section": "Capitulo 3",
+        "heading_path": "Reglamento > Capitulo 3",
+        "line_start": 12,
+        "line_end": 40,
+        "tokens": 512,
+        "xyz": [0.4123, -0.2210, 0.0871],
+        "excerpt": "Las existencias se revisan cada 15 dias..."
+      }
+    ]
+  }
+  ```
+- **Notas:** Indice vacio devuelve `200` con `points: []` y `projection: null`. En modo `mock`, `embedding: null` y `projection.method: "lsa_tfidf"`.
+
+#### `GET /api/chats/{chat_id}/vector-space/chunks/{chunk_id}`
+- Devuelve el texto completo de un fragmento, su vector real (3072 floats redondeados a 5 decimales en `hybrid_r2`; `null` en `mock`) y sus 5 vecinos mas cercanos por coseno en el espacio original.
+- El `chunk_id` debe enviarse codificado con `encodeURIComponent` y cumplir `^[0-9a-fA-F-]{36}::c\d{4,}$` (`422` si no cumple, `404` si no pertenece al chat).
+- **200 OK:**
+  ```json
+  {
+    "chunk_id": "src-1::c0001",
+    "source_id": "src-1",
+    "source_name": "reglamento.pdf",
+    "section": "Capitulo 3",
+    "heading_path": "Reglamento > Capitulo 3",
+    "line_start": 12,
+    "line_end": 40,
+    "tokens": 512,
+    "locator": "reglamento.pdf | Capitulo 3 | L12-L40",
+    "text": "Texto completo del fragmento...",
+    "xyz": [0.4123, -0.2210, 0.0871],
+    "vector": { "dimensions": 3072, "norm": 1.0, "values": [0.01234, -0.00456] },
+    "neighbors": [
+      { "chunk_id": "src-1::c0002", "source_name": "reglamento.pdf", "similarity": 0.9312 }
+    ]
+  }
+  ```
+
+#### `POST /api/chats/{chat_id}/vector-space/probe`
+- Simula la recuperacion hibrida R2 de una consulta en vivo **sin llamar al LLM y sin crear mensajes en BD**. Limitado a `VECTOR_SPACE_PROBE_PER_MINUTE` (30/min por usuario -> `429`).
+- **Body JSON:**
+  ```json
+  { "query": "riesgo de quiebre de stock", "top_k": null, "hybrid_alpha": null }
+  ```
+- **200 OK:**
+  ```json
+  {
+    "query_xyz": [0.1021, 0.3344, -0.1290],
+    "top_k": 5,
+    "hybrid_alpha": 0.65,
+    "lexical_only": false,
+    "embedding_cached": true,
+    "elapsed_ms": 412,
+    "results": [
+      { "rank": 1, "chunk_id": "src-2::c0007", "score": 0.912, "score_dense": 0.884, "score_lexical": 0.964 }
+    ]
+  }
+  ```
+- **Errores:** `404` (chat ajeno), `422` (validacion), `429` (limite de frecuencia), `501` (motor sin `export_index`), `502` (error de embeddings).
 
 ---
 

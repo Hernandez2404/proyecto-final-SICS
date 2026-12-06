@@ -2,7 +2,10 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from collections import OrderedDict
+from dataclasses import dataclass
+from datetime import datetime, timezone
 from functools import lru_cache
+import inspect
 import json
 import logging
 import os
@@ -272,6 +275,17 @@ def _atomic_write_embeddings(path: Path, embeddings: np.ndarray) -> None:
     os.replace(tmp, path)
 
 
+@dataclass(frozen=True)
+class IndexSnapshot:
+    backend: str
+    chunks: list[dict[str, Any]]
+    embeddings: np.ndarray | None
+    embed_model: str | None
+    version: str
+    size_bytes: int
+    updated_at: datetime | None
+
+
 class BaseRAGService(ABC):
     """
     Contrato obligatorio del adaptador RAG.
@@ -316,6 +330,47 @@ class BaseRAGService(ABC):
 
     def delete_chat_index(self, user_id: str, chat_id: str) -> bool:
         return True
+
+    def export_index(self, user_id: str, chat_id: str) -> IndexSnapshot | None:
+        """Opcional: expone el indice del chat al explorador vectorial."""
+        return None
+
+    def embed_query(self, query: str) -> np.ndarray | None:
+        """Opcional: vector (1, D) de la consulta. None si el motor no usa embeddings."""
+        return None
+
+    def is_query_cached(self, query: str) -> bool:
+        """Opcional: indica si el vector de la consulta ya esta en cache."""
+        return False
+
+
+def retrieve_with_compat(
+    rag_service: BaseRAGService,
+    user_id: str,
+    chat_id: str,
+    query: str,
+    top_k: int,
+    hybrid_alpha: float | None = None,
+) -> list[dict]:
+    """
+    Llama a retrieve_context respetando la firma estricta de 4 argumentos de BaseRAGService
+    y pasando hybrid_alpha solo si la implementacion activa lo declara.
+    """
+    sig = inspect.signature(rag_service.retrieve_context)
+    if hybrid_alpha is not None and "hybrid_alpha" in sig.parameters:
+        return rag_service.retrieve_context(
+            user_id=user_id,
+            chat_id=chat_id,
+            query=query,
+            top_k=top_k,
+            hybrid_alpha=hybrid_alpha,
+        )
+    return rag_service.retrieve_context(
+        user_id=user_id,
+        chat_id=chat_id,
+        query=query,
+        top_k=top_k,
+    )
 
 
 class MockRAGService(BaseRAGService):
@@ -396,7 +451,9 @@ class MockRAGService(BaseRAGService):
         if not chunks or top_k <= 0:
             return []
 
-        texts = [c["text"] for c in chunks]
+        texts = [
+            f"{c['source_name']} {c.get('heading_path', '')}\n{c['text']}" for c in chunks
+        ]
         scores_lex = _compute_tfidf_scores(query, texts)
         order = np.argsort(scores_lex)[::-1][:top_k]
 
@@ -445,6 +502,31 @@ class MockRAGService(BaseRAGService):
                 shutil.rmtree(target, ignore_errors=True)
                 return True
             return False
+
+    def export_index(self, user_id: str, chat_id: str) -> IndexSnapshot:
+        with self._lock_for(user_id, chat_id):
+            chunks = self._load_chunks(user_id, chat_id)
+            path = self._chunks_path(user_id, chat_id)
+            if not chunks or not path.is_file():
+                return IndexSnapshot(
+                    backend="mock",
+                    chunks=[],
+                    embeddings=None,
+                    embed_model=None,
+                    version="empty",
+                    size_bytes=0,
+                    updated_at=None,
+                )
+            st = path.stat()
+            return IndexSnapshot(
+                backend="mock",
+                chunks=chunks,
+                embeddings=None,
+                embed_model=None,
+                version=f"{st.st_mtime_ns}-{st.st_size}",
+                size_bytes=int(st.st_size),
+                updated_at=datetime.fromtimestamp(st.st_mtime_ns / 1e9, tz=timezone.utc),
+            )
 
 
 class HybridR2RAGService(BaseRAGService):
@@ -728,9 +810,49 @@ class HybridR2RAGService(BaseRAGService):
                 return True
             return False
 
+    def export_index(self, user_id: str, chat_id: str) -> IndexSnapshot:
+        with self._lock_for(user_id, chat_id):
+            chunks, embeddings = self._load_index(user_id, chat_id)
+            chunks_path, emb_path = self._paths(user_id, chat_id)
+            if not chunks or embeddings.size == 0 or not emb_path.is_file():
+                return IndexSnapshot(
+                    backend="hybrid_r2",
+                    chunks=[],
+                    embeddings=None,
+                    embed_model=self._embed_model,
+                    version="empty",
+                    size_bytes=0,
+                    updated_at=None,
+                )
+            emb_stat = emb_path.stat()
+            chunks_size = chunks_path.stat().st_size if chunks_path.is_file() else 0
+            return IndexSnapshot(
+                backend="hybrid_r2",
+                chunks=chunks,
+                embeddings=embeddings,
+                embed_model=self._embed_model,
+                version=f"{emb_stat.st_mtime_ns}-{emb_stat.st_size}",
+                size_bytes=int(emb_stat.st_size + chunks_size),
+                updated_at=datetime.fromtimestamp(emb_stat.st_mtime_ns / 1e9, tz=timezone.utc),
+            )
+
+    def embed_query(self, query: str) -> np.ndarray:
+        return self._embed_texts([query], task_type="RETRIEVAL_QUERY")
+
+    def is_query_cached(self, query: str) -> bool:
+        cache_key = f"{self._embed_model}::{query}"
+        with self._cache_lock:
+            return cache_key in self._query_cache
+
 
 _rag_service_instance: BaseRAGService | None = None
 _rag_service_lock = threading.Lock()
+
+
+def reset_rag_service() -> None:
+    global _rag_service_instance
+    with _rag_service_lock:
+        _rag_service_instance = None
 
 
 def get_rag_service() -> BaseRAGService:

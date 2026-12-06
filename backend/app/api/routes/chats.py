@@ -15,6 +15,7 @@ from app.models.user import User
 from app.schemas.chat import ChatConfig, ChatConfigUpdate, ChatCreate, ChatResponse, ChatUpdate
 from app.services.ingestion_service import delete_chat_storage, read_markdown_safe
 from app.services.rag_adapter import get_rag_service
+from app.services.vector_space import get_vector_space_service
 
 logger = logging.getLogger(__name__)
 
@@ -211,6 +212,7 @@ def delete_chat(
     db.delete(chat)
     db.commit()
     delete_chat_storage(user_id, chat_id)
+    get_vector_space_service().forget(user_id, chat_id)
     try:
         get_rag_service().delete_chat_index(user_id, chat_id)
     except Exception as exc:

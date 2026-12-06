@@ -62,6 +62,11 @@ class Settings(BaseSettings):
     JINA_API_KEY: str = ""
     INGESTION_TIMEOUT_SECONDS: int = 45
 
+    # Explorador del espacio vectorial 3D
+    VECTOR_SPACE_MAX_POINTS: int = 5000
+    VECTOR_SPACE_CACHE_SIZE: int = 32
+    VECTOR_SPACE_PROBE_PER_MINUTE: int = 30
+
     @property
     def max_upload_size_bytes(self) -> int:
         return self.MAX_UPLOAD_SIZE_MB * 1024 * 1024

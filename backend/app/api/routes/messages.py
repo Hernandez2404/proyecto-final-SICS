@@ -1,5 +1,4 @@
 from datetime import datetime, timezone
-import inspect
 import logging
 import re
 import unicodedata
@@ -17,7 +16,7 @@ from app.models.source import Source
 from app.schemas.message import ChatQueryRequest, ChatTurnResponse, CitationItem, MessageResponse
 from app.services.ingestion_service import IngestionError, read_markdown_safe
 from app.services.llm_service import LLMServiceError, generate_rag_response
-from app.services.rag_adapter import BaseRAGService, get_rag_service
+from app.services.rag_adapter import BaseRAGService, get_rag_service, retrieve_with_compat
 
 logger = logging.getLogger(__name__)
 
@@ -43,35 +42,6 @@ def _slugify(value: str, fallback: str = "chat") -> str:
     text = "".join(ch for ch in text if not unicodedata.combining(ch))
     text = re.sub(r"[^a-zA-Z0-9]+", "_", text.lower()).strip("_")
     return (text[:48] or fallback)
-
-
-def _retrieve_with_compat(
-    rag_service: BaseRAGService,
-    user_id: str,
-    chat_id: str,
-    query: str,
-    top_k: int,
-    hybrid_alpha: float,
-) -> list[dict]:
-    """
-    Llama a retrieve_context respetando la firma estricta de 4 argumentos de BaseRAGService
-    y pasando hybrid_alpha solo si la implementacion activa lo declara.
-    """
-    sig = inspect.signature(rag_service.retrieve_context)
-    if "hybrid_alpha" in sig.parameters:
-        return rag_service.retrieve_context(
-            user_id=user_id,
-            chat_id=chat_id,
-            query=query,
-            top_k=top_k,
-            hybrid_alpha=hybrid_alpha,
-        )
-    return rag_service.retrieve_context(
-        user_id=user_id,
-        chat_id=chat_id,
-        query=query,
-        top_k=top_k,
-    )
 
 
 def _ensure_sources_hydrated(
@@ -205,7 +175,7 @@ def send_message(
     _ensure_sources_hydrated(db, chat, indexed_sources, chat_cfg, rag_service)
 
     try:
-        retrieved_chunks = _retrieve_with_compat(
+        retrieved_chunks = retrieve_with_compat(
             rag_service=rag_service,
             user_id=chat.user_id,
             chat_id=chat.id,

@@ -3,8 +3,9 @@ import logging
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 
-from app.api.routes import auth, chats, health, messages, sources
+from app.api.routes import auth, chats, health, messages, sources, vector_space
 from app.core.config import settings
 from app.db.init_db import init_db
 
@@ -39,6 +40,7 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+app.add_middleware(GZipMiddleware, minimum_size=1024)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins_list,
@@ -52,3 +54,4 @@ app.include_router(auth.router, prefix="/api")
 app.include_router(chats.router, prefix="/api")
 app.include_router(sources.router, prefix="/api")
 app.include_router(messages.router, prefix="/api")
+app.include_router(vector_space.router, prefix="/api")

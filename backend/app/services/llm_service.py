@@ -277,6 +277,7 @@ def build_verified_citations(
                 seen_chunk_ids.add(cid)
                 cited_items.append(
                     {
+                        "chunk_id": matched_chunk["chunk_id"],
                         "source_id": matched_chunk["source_id"],
                         "source_name": matched_chunk["source_name"],
                         "locator": matched_chunk["locator"],
@@ -295,6 +296,7 @@ def build_verified_citations(
             parts = [p.strip() for p in raw_inner.split("|")]
             cited_items.append(
                 {
+                    "chunk_id": None,
                     "source_id": "unverified",
                     "source_name": parts[0] if parts else raw_inner,
                     "locator": raw_inner,
@@ -315,6 +317,7 @@ def build_verified_citations(
             seen_chunk_ids.add(c["chunk_id"])
             cited_items.append(
                 {
+                    "chunk_id": c["chunk_id"],
                     "source_id": c["source_id"],
                     "source_name": c["source_name"],
                     "locator": c["locator"],
