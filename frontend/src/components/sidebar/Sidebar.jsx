@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, Cpu, FileText, LoaderCircle, LogOut, MessageSquare, Pencil, Plus, Trash2, X } from "lucide-react";
+import { Check, Cpu, FileText, LoaderCircle, LogOut, MessageSquare, PanelLeftClose, Pencil, Plus, Trash2, X } from "lucide-react";
+import { SHORTCUTS } from "../../lib/shortcuts.js";
 import { Wordmark } from "../ui/Logo.jsx";
 import { ThemeToggle } from "../ui/ThemeToggle.jsx";
 import { btnPrimary, iconBtn } from "../ui/styles.js";
@@ -197,6 +198,7 @@ export function Sidebar({
   onDelete,
   onLogout,
   onClose,
+  onCollapse,
   onOpenProviders,
   credentialCount = 0,
 }) {
@@ -207,6 +209,17 @@ export function Sidebar({
         {onClose && (
           <button type="button" onClick={onClose} className={cn(iconBtn, "lg:hidden")} aria-label="Cerrar menú">
             <X className="size-[18px]" />
+          </button>
+        )}
+        {onCollapse && (
+          <button
+            type="button"
+            onClick={onCollapse}
+            className={iconBtn}
+            aria-label="Ocultar lista de chats"
+            title={`Ocultar lista de chats (${SHORTCUTS.toggleLeft})`}
+          >
+            <PanelLeftClose className="size-[18px]" />
           </button>
         )}
       </div>

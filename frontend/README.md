@@ -36,6 +36,16 @@ el servidor de desarrollo: el build de producción no lo incluye.
   indexadas del chat, reacciona a lo que se escribe e ilumina las fuentes citadas.
 - Se respeta `prefers-reduced-motion`.
 
+## Paneles laterales
+
+- En escritorio, cada panel tiene un botón para ocultarlo en su propio encabezado. Al ocultarlo, la
+  columna se pliega con una animación y aparece un botón en el encabezado del chat para volver a
+  mostrarlo.
+- Atajos: **Ctrl+B** (⌘B en Mac) para la lista de chats y **Ctrl+Alt+B** (⌘⌥B) para fuentes y
+  parámetros. En pantallas chicas los mismos atajos abren o cierran los cajones.
+- El estado se recuerda en `localStorage` (`sics_rag_layout`). Las acciones que llevan al panel
+  derecho (por ejemplo "Abrir fuentes") lo muestran si estaba oculto.
+
 ## Modelos LLM y API del chat
 
 Implementa `docs/CLAUDE_PROVIDERS_AND_CHAT_API_GUIDE.md`.
