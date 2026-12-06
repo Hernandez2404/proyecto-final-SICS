@@ -1,5 +1,5 @@
-# Stage 1: Compilacion del frontend React + Vite (o placeholder si aun no existe package.json)
-FROM node:20-alpine AS builder
+# Stage 1: Compilacion del frontend React 19 + Vite 8 + Tailwind 4 (Node 22 Debian glibc)
+FROM node:22-slim AS builder
 
 ARG VITE_API_URL=/api
 ENV VITE_API_URL=${VITE_API_URL}
@@ -8,11 +8,8 @@ WORKDIR /app
 COPY frontend/ /app/
 
 RUN if [ -f /app/package.json ]; then \
-      if [ -f /app/package-lock.json ]; then \
-        npm ci --no-audit --no-fund; \
-      else \
-        npm install --no-audit --no-fund; \
-      fi && \
+      rm -rf /app/node_modules /app/dist /app/package-lock.json && \
+      npm install --no-audit --no-fund && \
       npm run build; \
     else \
       mkdir -p /app/dist && \

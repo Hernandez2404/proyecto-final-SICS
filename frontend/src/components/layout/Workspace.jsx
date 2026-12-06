@@ -1,0 +1,246 @@
+import { useCallback, useEffect, useState } from "react";
+import { LoaderCircle, Menu, Plus } from "lucide-react";
+import { api } from "../../lib/api.js";
+import { useAuth } from "../../lib/auth.jsx";
+import { useMediaQuery } from "../../lib/useMediaQuery.js";
+import { useToast } from "../ui/Toast.jsx";
+import { LogoMark } from "../ui/Logo.jsx";
+import { btnPrimary, iconBtn } from "../ui/styles.js";
+import { cn } from "../ui/cn.js";
+import { Sidebar } from "../sidebar/Sidebar.jsx";
+import { ChatPanel } from "../chat/ChatPanel.jsx";
+import { RightPanel } from "./RightPanel.jsx";
+
+const ACTIVE_KEY = "sics_rag_active_chat";
+
+function readActive() {
+  try {
+    return localStorage.getItem(ACTIVE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function NoChat({ onCreate, creating, onOpenSidebar, showSidebarButton }) {
+  return (
+    <div className="flex h-full flex-col">
+      {showSidebarButton && (
+        <div className="flex h-16 items-center border-b border-line px-3">
+          <button type="button" onClick={onOpenSidebar} className={iconBtn} aria-label="Abrir lista de chats">
+            <Menu className="size-[19px]" />
+          </button>
+        </div>
+      )}
+      <div className="flex flex-1 flex-col items-center justify-center px-6 text-center">
+        <LogoMark className="size-14 animate-pop-in" animated />
+        <h2 className="mt-6 font-display text-2xl font-medium tracking-[-0.02em] text-white">Crea tu primer chat</h2>
+        <p className="mt-3 max-w-[44ch] text-[15px] leading-relaxed text-muted">
+          Cada chat es un espacio de trabajo con sus propias fuentes, parámetros e historial.
+        </p>
+        <button type="button" onClick={onCreate} disabled={creating} className={cn(btnPrimary, "mt-7 h-11 px-5")}>
+          {creating ? <LoaderCircle className="size-4 animate-spin" aria-hidden="true" /> : <Plus className="size-4" aria-hidden="true" />}
+          Nuevo chat
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export function Workspace() {
+  const { user, logout } = useAuth();
+  const toast = useToast();
+  const isLg = useMediaQuery("(min-width: 1024px)");
+  const isXl = useMediaQuery("(min-width: 1280px)");
+
+  const [chats, setChats] = useState([]);
+  const [loadingChats, setLoadingChats] = useState(true);
+  const [activeId, setActiveId] = useState(readActive);
+  const [creating, setCreating] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [panelOpen, setPanelOpen] = useState(false);
+  const [panelTab, setPanelTab] = useState("sources");
+
+  const refreshChats = useCallback(
+    async ({ silent = false } = {}) => {
+      try {
+        const list = await api.listChats();
+        setChats(list || []);
+        return list || [];
+      } catch (err) {
+        if (!silent && err.status !== 401) toast.error(err.message);
+        return null;
+      } finally {
+        setLoadingChats(false);
+      }
+    },
+    [toast],
+  );
+
+  useEffect(() => {
+    refreshChats().then((list) => {
+      if (!list) return;
+      setActiveId((current) => (list.some((c) => c.id === current) ? current : (list[0]?.id ?? null)));
+    });
+  }, [refreshChats]);
+
+  useEffect(() => {
+    try {
+      if (activeId) localStorage.setItem(ACTIVE_KEY, activeId);
+      else localStorage.removeItem(ACTIVE_KEY);
+    } catch {
+      /* almacenamiento no disponible */
+    }
+  }, [activeId]);
+
+  // Cajones moviles: Escape los cierra; al pasar a escritorio se cierran solos.
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key !== "Escape") return;
+      setSidebarOpen(false);
+      setPanelOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  useEffect(() => {
+    if (isLg) setSidebarOpen(false);
+  }, [isLg]);
+  useEffect(() => {
+    if (isXl) setPanelOpen(false);
+  }, [isXl]);
+
+  const activeChat = chats.find((c) => c.id === activeId) || null;
+
+  const createChat = async () => {
+    setCreating(true);
+    try {
+      const chat = await api.createChat("Nuevo chat");
+      setChats((list) => [chat, ...list]);
+      setActiveId(chat.id);
+      setSidebarOpen(false);
+      setPanelTab("sources");
+    } catch (err) {
+      if (err.status !== 401) toast.error(err.message);
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const replaceChat = useCallback((chat) => {
+    if (!chat) return;
+    setChats((list) => list.map((c) => (c.id === chat.id ? chat : c)));
+  }, []);
+
+  const renameChat = async (id, title) => {
+    const updated = await api.renameChat(id, title);
+    replaceChat(updated);
+    toast.success("Chat renombrado.");
+  };
+
+  const deleteChat = async (id) => {
+    await api.deleteChat(id);
+    const next = chats.filter((c) => c.id !== id);
+    setChats(next);
+    if (id === activeId) setActiveId(next[0]?.id ?? null);
+    toast.success("Chat eliminado.");
+  };
+
+  const touch = useCallback(() => refreshChats({ silent: true }), [refreshChats]);
+
+  const selectChat = (id) => {
+    setActiveId(id);
+    setSidebarOpen(false);
+  };
+
+  const openPanel = useCallback(
+    (tab) => {
+      setPanelTab(tab);
+      if (!isXl) setPanelOpen(true);
+    },
+    [isXl],
+  );
+
+  const sidebar = (
+    <Sidebar
+      user={user}
+      chats={chats}
+      loading={loadingChats}
+      activeId={activeId}
+      creating={creating}
+      onCreate={createChat}
+      onSelect={selectChat}
+      onRename={renameChat}
+      onDelete={deleteChat}
+      onLogout={() => {
+        logout();
+        toast.info("Sesión cerrada.");
+      }}
+      onClose={isLg ? undefined : () => setSidebarOpen(false)}
+    />
+  );
+
+  return (
+    <div className="flex h-dvh animate-fade-in overflow-hidden bg-void">
+      {/* Columna izquierda: fija en escritorio, cajon en movil. */}
+      <div
+        className={cn(
+          "fixed inset-y-0 left-0 z-40 w-[min(300px,86vw)] transition-transform duration-[380ms] ease-[var(--ease-out-expo)] lg:static lg:z-auto lg:w-[280px] lg:shrink-0 lg:translate-x-0",
+          sidebarOpen ? "translate-x-0 shadow-[30px_0_80px_-20px_rgba(0,0,0,0.7)]" : "-translate-x-full",
+        )}
+        inert={!isLg && !sidebarOpen}
+      >
+        {sidebar}
+      </div>
+
+      <main className="relative flex min-w-0 flex-1 flex-col latent-grid">
+        {loadingChats ? (
+          <div className="flex flex-1 items-center justify-center">
+            <LogoMark className="size-10" animated />
+          </div>
+        ) : activeChat ? (
+          <ChatPanel
+            key={activeChat.id}
+            chat={activeChat}
+            onOpenSidebar={() => setSidebarOpen(true)}
+            onOpenPanel={openPanel}
+            onTouched={touch}
+            showSidebarButton={!isLg}
+            showPanelButton={!isXl}
+          />
+        ) : (
+          <NoChat onCreate={createChat} creating={creating} onOpenSidebar={() => setSidebarOpen(true)} showSidebarButton={!isLg} />
+        )}
+      </main>
+
+      {/* Columna derecha: fija en pantallas anchas, cajon en el resto. */}
+      <div
+        className={cn(
+          "fixed inset-y-0 right-0 z-40 w-[min(400px,92vw)] transition-transform duration-[380ms] ease-[var(--ease-out-expo)] xl:static xl:z-auto xl:w-[380px] xl:shrink-0 xl:translate-x-0",
+          panelOpen ? "translate-x-0 shadow-[-30px_0_80px_-20px_rgba(0,0,0,0.7)]" : "translate-x-full",
+        )}
+        inert={!isXl && !panelOpen}
+      >
+        <RightPanel
+          chat={activeChat}
+          tab={panelTab}
+          onTabChange={setPanelTab}
+          onChatUpdated={replaceChat}
+          onSourcesChanged={touch}
+          onClose={isXl ? undefined : () => setPanelOpen(false)}
+        />
+      </div>
+
+      <div
+        aria-hidden="true"
+        onClick={() => {
+          setSidebarOpen(false);
+          setPanelOpen(false);
+        }}
+        className={cn(
+          "fixed inset-0 z-30 bg-[#05031a]/60 backdrop-blur-[2px] transition-opacity duration-300 xl:hidden",
+          (sidebarOpen && !isLg) || (panelOpen && !isXl) ? "opacity-100" : "pointer-events-none opacity-0",
+        )}
+      />
+    </div>
+  );
+}
