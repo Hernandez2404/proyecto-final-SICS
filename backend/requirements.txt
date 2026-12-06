@@ -13,8 +13,16 @@ python-multipart==0.0.19
 httpx==0.28.1
 
 # ==============================================================================
-# Modulo 2 (se activara al construir pipeline de ingesta y servicio tabular):
-#   pymupdf4llm, python-docx, markitdown, trafilatura, pandas, openpyxl
-# Modulo 3 (se activara al construir adaptador RAG R2 hibrido y clientes LLM):
-#   openai, google-genai, tiktoken, numpy, scikit-learn
+# Modulo 2: Ingesta a Markdown (PDF, DOCX, URLs, LLM Multimodal) y Tabular Pandas
+# ==============================================================================
+pymupdf4llm==0.0.17
+python-docx==1.1.2
+trafilatura==2.0.0
+pandas==2.2.3
+openpyxl==3.1.5
+google-genai==1.10.0
+
+# ==============================================================================
+# Modulo 3 (se activara al construir adaptador RAG R2 hibrido y cliente DeepSeek):
+#   openai, tiktoken, numpy, scikit-learn
 # ==============================================================================

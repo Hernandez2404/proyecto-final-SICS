@@ -12,6 +12,7 @@ from app.models.message import Message
 from app.models.source import Source
 from app.models.user import User
 from app.schemas.chat import ChatConfig, ChatConfigUpdate, ChatCreate, ChatResponse, ChatUpdate
+from app.services.ingestion_service import delete_chat_storage
 
 router = APIRouter(prefix="/chats", tags=["chats"])
 
@@ -168,6 +169,8 @@ def delete_chat(
     chat: Chat = Depends(get_owned_chat),
     db: Session = Depends(get_db),
 ) -> Response:
+    user_id, chat_id = chat.user_id, chat.id
     db.delete(chat)
     db.commit()
+    delete_chat_storage(user_id, chat_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
