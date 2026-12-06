@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { Files, SlidersHorizontal, X } from "lucide-react";
+import { Files, PanelRightClose, SlidersHorizontal, X } from "lucide-react";
+import { SHORTCUTS } from "../../lib/shortcuts.js";
 import { Segmented } from "../ui/Segmented.jsx";
 import { iconBtn } from "../ui/styles.js";
 import { cn } from "../ui/cn.js";
@@ -14,6 +15,7 @@ export function RightPanel({
   onSourcesChanged,
   onSourceList,
   onClose,
+  onCollapse,
   catalog,
   onOpenProviders,
 }) {
@@ -68,6 +70,17 @@ export function RightPanel({
         {onClose && (
           <button type="button" onClick={onClose} className={cn(iconBtn, "xl:hidden")} aria-label="Cerrar panel">
             <X className="size-[18px]" />
+          </button>
+        )}
+        {onCollapse && (
+          <button
+            type="button"
+            onClick={onCollapse}
+            className={iconBtn}
+            aria-label="Ocultar fuentes y parámetros"
+            title={`Ocultar fuentes y parámetros (${SHORTCUTS.toggleRight})`}
+          >
+            <PanelRightClose className="size-[18px]" />
           </button>
         )}
       </div>

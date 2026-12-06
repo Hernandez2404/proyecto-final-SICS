@@ -1,6 +1,7 @@
 import { Suspense, lazy, useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { LoaderCircle, Menu, Plus } from "lucide-react";
+import { LoaderCircle, Menu, PanelLeftOpen, Plus } from "lucide-react";
+import { SHORTCUTS, matchPanelShortcut } from "../../lib/shortcuts.js";
 import { api } from "../../lib/api.js";
 import { useAuth } from "../../lib/auth.jsx";
 import { useMediaQuery } from "../../lib/useMediaQuery.js";
@@ -15,6 +16,17 @@ import { RightPanel } from "./RightPanel.jsx";
 import { ProvidersModal } from "../providers/ProvidersModal.jsx";
 
 const ACTIVE_KEY = "sics_rag_active_chat";
+const LAYOUT_KEY = "sics_rag_layout";
+
+// Paneles ocultos en escritorio ({ left, right }); se recuerda entre sesiones.
+function readLayout() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(LAYOUT_KEY) || "{}");
+    return { left: !!saved.left, right: !!saved.right };
+  } catch {
+    return { left: false, right: false };
+  }
+}
 
 // El explorador 3D (Three.js) se descarga solo al abrirlo.
 const VectorSpaceView = lazy(() => import("../vector/VectorSpaceView.jsx"));
@@ -39,7 +51,7 @@ function readActive() {
 
 const NO_DOCS = [];
 
-function NoChat({ onCreate, creating, onOpenSidebar, showSidebarButton }) {
+function NoChat({ onCreate, creating, leftToggle }) {
   return (
     <div className="relative flex h-full flex-col">
       <LatentField
@@ -53,10 +65,16 @@ function NoChat({ onCreate, creating, onOpenSidebar, showSidebarButton }) {
         spread={0.4}
         spreadY={0.4}
       />
-      {showSidebarButton && (
+      {leftToggle && (
         <div className="flex h-16 items-center border-b border-line px-3">
-          <button type="button" onClick={onOpenSidebar} className={iconBtn} aria-label="Abrir lista de chats">
-            <Menu className="size-[19px]" />
+          <button
+            type="button"
+            onClick={leftToggle.onClick}
+            className={iconBtn}
+            aria-label={leftToggle.kind === "drawer" ? "Abrir lista de chats" : "Mostrar lista de chats"}
+            title={leftToggle.kind === "drawer" ? undefined : `Mostrar lista de chats (${SHORTCUTS.toggleLeft})`}
+          >
+            {leftToggle.kind === "drawer" ? <Menu className="size-[19px]" /> : <PanelLeftOpen className="size-[19px]" />}
           </button>
         </div>
       )}
@@ -88,6 +106,7 @@ export function Workspace() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [panelOpen, setPanelOpen] = useState(false);
   const [panelTab, setPanelTab] = useState("sources");
+  const [collapsed, setCollapsed] = useState(readLayout);
   // Fuentes del chat activo, compartidas entre el panel derecho y el fondo 3D del chat.
   const [sourceList, setSourceList] = useState({ chatId: null, list: null });
   const onSourceList = useCallback((chatId, list) => setSourceList({ chatId, list }), []);
@@ -162,6 +181,37 @@ export function Workspace() {
     if (isXl) setPanelOpen(false);
   }, [isXl]);
 
+  // ---- Ocultar / mostrar paneles ----
+  // Escritorio: la columna se pliega (y se recuerda). Pantallas chicas: se abre o cierra el cajon.
+  useEffect(() => {
+    try {
+      localStorage.setItem(LAYOUT_KEY, JSON.stringify(collapsed));
+    } catch {
+      /* almacenamiento no disponible */
+    }
+  }, [collapsed]);
+  const leftHidden = isLg && collapsed.left;
+  const rightHidden = isXl && collapsed.right;
+  const toggleLeft = useCallback(() => {
+    if (isLg) setCollapsed((c) => ({ ...c, left: !c.left }));
+    else setSidebarOpen((o) => !o);
+  }, [isLg]);
+  const toggleRight = useCallback(() => {
+    if (isXl) setCollapsed((c) => ({ ...c, right: !c.right }));
+    else setPanelOpen((o) => !o);
+  }, [isXl]);
+  useEffect(() => {
+    const onKey = (e) => {
+      const side = matchPanelShortcut(e);
+      if (!side || vectorOpen) return;
+      e.preventDefault();
+      if (side === "left") toggleLeft();
+      else toggleRight();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [toggleLeft, toggleRight, vectorOpen]);
+
   const activeChat = chats.find((c) => c.id === activeId) || null;
 
   const createChat = async () => {
@@ -209,9 +259,22 @@ export function Workspace() {
     (tab) => {
       setPanelTab(tab);
       if (!isXl) setPanelOpen(true);
+      else setCollapsed((c) => (c.right ? { ...c, right: false } : c));
     },
     [isXl],
   );
+
+  // Boton para mostrar cada panel desde el encabezado del chat (solo si esta oculto o es cajon).
+  const leftToggle = !isLg
+    ? { kind: "drawer", onClick: () => setSidebarOpen(true) }
+    : leftHidden
+      ? { kind: "expand", onClick: toggleLeft }
+      : null;
+  const rightToggle = !isXl
+    ? { kind: "drawer", onClick: () => openPanel("sources") }
+    : rightHidden
+      ? { kind: "expand", onClick: toggleRight }
+      : null;
 
   const sidebar = (
     <Sidebar
@@ -229,6 +292,7 @@ export function Workspace() {
         toast.info("Sesión cerrada.");
       }}
       onClose={isLg ? undefined : () => setSidebarOpen(false)}
+      onCollapse={isLg ? toggleLeft : undefined}
       onOpenProviders={() => {
         setSidebarOpen(false);
         openProviders();
@@ -240,15 +304,17 @@ export function Workspace() {
   return (
     <>
     <div className="flex h-dvh animate-fade-in overflow-hidden bg-void" inert={vectorOpen}>
-      {/* Columna izquierda: fija en escritorio, cajon en movil. */}
+      {/* Columna izquierda: fija y plegable en escritorio, cajon en movil.
+          Al plegarse, el contenido conserva su ancho y se desliza hacia la izquierda. */}
       <div
         className={cn(
-          "fixed inset-y-0 left-0 z-40 w-[min(300px,86vw)] transition-transform duration-[380ms] ease-[var(--ease-out-expo)] lg:static lg:z-auto lg:w-[280px] lg:shrink-0 lg:translate-x-0",
+          "fixed inset-y-0 left-0 z-40 w-[min(300px,86vw)] transition-[transform,width] duration-[380ms] ease-[var(--ease-out-expo)] lg:static lg:z-auto lg:flex lg:shrink-0 lg:translate-x-0 lg:justify-end lg:overflow-hidden",
+          leftHidden ? "lg:w-0" : "lg:w-[280px]",
           sidebarOpen ? "translate-x-0 shadow-[30px_0_80px_-20px_var(--elev-strong)]" : "-translate-x-full",
         )}
-        inert={!isLg && !sidebarOpen}
+        inert={(!isLg && !sidebarOpen) || leftHidden}
       >
-        {sidebar}
+        <div className="h-full w-full lg:w-[280px] lg:shrink-0">{sidebar}</div>
       </div>
 
       <main className="relative isolate flex min-w-0 flex-1 flex-col overflow-hidden latent-glow">
@@ -260,27 +326,28 @@ export function Workspace() {
           <ChatPanel
             key={activeChat.id}
             chat={activeChat}
-            onOpenSidebar={() => setSidebarOpen(true)}
             onOpenPanel={openPanel}
             onTouched={touch}
-            showSidebarButton={!isLg}
-            showPanelButton={!isXl}
+            leftToggle={leftToggle}
+            rightToggle={rightToggle}
             sources={sourceList.chatId === activeChat.id ? sourceList.list : null}
             onOpenVectorSpace={() => setVectorOpen(true)}
           />
         ) : (
-          <NoChat onCreate={createChat} creating={creating} onOpenSidebar={() => setSidebarOpen(true)} showSidebarButton={!isLg} />
+          <NoChat onCreate={createChat} creating={creating} leftToggle={leftToggle} />
         )}
       </main>
 
-      {/* Columna derecha: fija en pantallas anchas, cajon en el resto. */}
+      {/* Columna derecha: fija y plegable en pantallas anchas, cajon en el resto. */}
       <div
         className={cn(
-          "fixed inset-y-0 right-0 z-40 w-[min(400px,92vw)] transition-transform duration-[380ms] ease-[var(--ease-out-expo)] xl:static xl:z-auto xl:w-[380px] xl:shrink-0 xl:translate-x-0",
+          "fixed inset-y-0 right-0 z-40 w-[min(400px,92vw)] transition-[transform,width] duration-[380ms] ease-[var(--ease-out-expo)] xl:static xl:z-auto xl:shrink-0 xl:translate-x-0 xl:overflow-hidden",
+          rightHidden ? "xl:w-0" : "xl:w-[380px]",
           panelOpen ? "translate-x-0 shadow-[-30px_0_80px_-20px_var(--elev-strong)]" : "translate-x-full",
         )}
-        inert={!isXl && !panelOpen}
+        inert={(!isXl && !panelOpen) || rightHidden}
       >
+        <div className="h-full w-full xl:w-[380px]">
         <RightPanel
           chat={activeChat}
           tab={panelTab}
@@ -289,9 +356,11 @@ export function Workspace() {
           onSourcesChanged={touch}
           onSourceList={onSourceList}
           onClose={isXl ? undefined : () => setPanelOpen(false)}
+          onCollapse={isXl ? toggleRight : undefined}
           catalog={catalog}
           onOpenProviders={openProviders}
         />
+        </div>
       </div>
 
       <div

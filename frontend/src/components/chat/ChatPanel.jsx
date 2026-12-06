@@ -7,11 +7,13 @@ import {
   Menu,
   MessageCircleQuestion,
   Orbit,
+  PanelLeftOpen,
   PanelRightOpen,
   RotateCcw,
   Webhook,
 } from "lucide-react";
 import { ChatApiKeyModal } from "./ChatApiKeyModal.jsx";
+import { SHORTCUTS } from "../../lib/shortcuts.js";
 import { api } from "../../lib/api.js";
 import { useToast } from "../ui/Toast.jsx";
 import { Segmented } from "../ui/Segmented.jsx";
@@ -42,12 +44,11 @@ const MODE_OPTIONS = [
 
 export function ChatPanel({
   chat,
-  onOpenSidebar,
   onOpenPanel,
   onOpenVectorSpace,
   onTouched,
-  showSidebarButton,
-  showPanelButton,
+  leftToggle,
+  rightToggle,
   sources,
 }) {
   const toast = useToast();
@@ -194,9 +195,15 @@ export function ChatPanel({
         }}
       />
       <header className="relative z-10 flex shrink-0 flex-wrap items-center gap-x-2 gap-y-2.5 border-b border-line bg-void/75 px-3 py-2.5 backdrop-blur-md sm:h-16 sm:flex-nowrap sm:gap-3 sm:px-6 sm:py-0">
-        {showSidebarButton && (
-          <button type="button" onClick={onOpenSidebar} className={iconBtn} aria-label="Abrir lista de chats">
-            <Menu className="size-[19px]" />
+        {leftToggle && (
+          <button
+            type="button"
+            onClick={leftToggle.onClick}
+            className={iconBtn}
+            aria-label={leftToggle.kind === "drawer" ? "Abrir lista de chats" : "Mostrar lista de chats"}
+            title={leftToggle.kind === "drawer" ? undefined : `Mostrar lista de chats (${SHORTCUTS.toggleLeft})`}
+          >
+            {leftToggle.kind === "drawer" ? <Menu className="size-[19px]" /> : <PanelLeftOpen className="size-[19px]" />}
           </button>
         )}
         <div className="min-w-0 flex-1">
@@ -247,8 +254,14 @@ export function ChatPanel({
             </span>
           </button>
         )}
-        {showPanelButton && (
-          <button type="button" onClick={() => onOpenPanel("sources")} className={iconBtn} aria-label="Abrir fuentes y parámetros">
+        {rightToggle && (
+          <button
+            type="button"
+            onClick={rightToggle.onClick}
+            className={iconBtn}
+            aria-label={rightToggle.kind === "drawer" ? "Abrir fuentes y parámetros" : "Mostrar fuentes y parámetros"}
+            title={rightToggle.kind === "drawer" ? undefined : `Mostrar fuentes y parámetros (${SHORTCUTS.toggleRight})`}
+          >
             <PanelRightOpen className="size-[19px]" />
           </button>
         )}
