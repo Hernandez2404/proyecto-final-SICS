@@ -207,7 +207,7 @@ Rangos y validaciones obligatorias:
 
 ---
 
-### 3.4 Fuentes e Ingesta (`/api/chats/{chat_id}/sources`) `[CONTRATO FIJO - Modulo 2]`
+### 3.4 Fuentes e Ingesta (`/api/chats/{chat_id}/sources`) `[ACTIVO - Modulo 2]`
 
 Todas las rutas requieren JWT y verifican propiedad del `chat_id`.
 
