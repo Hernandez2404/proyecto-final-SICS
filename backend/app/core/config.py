@@ -61,10 +61,13 @@ class Settings(BaseSettings):
     LLM_MAX_OUTPUT_TOKENS: int = 1500
     REPORT_MAX_OUTPUT_TOKENS: int = 4096
 
-    # Ingesta Web
+    # Ingesta Web y PDF
     JINA_READER_BASE_URL: str = "https://r.jina.ai/"
     JINA_API_KEY: str = ""
     INGESTION_TIMEOUT_SECONDS: int = 45
+    PDF_SCRIPT_TIMEOUT_SECONDS: int = 35
+    PDF_MAX_CONCURRENT_CONVERSIONS: int = 2
+    PDF_GRAPHICS_LIMIT: int = 2000
 
     # Explorador del espacio vectorial 3D
     VECTOR_SPACE_MAX_POINTS: int = 5000

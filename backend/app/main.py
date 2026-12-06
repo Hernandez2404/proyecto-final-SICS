@@ -7,7 +7,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 
 from app.api.routes import auth, chat_api_keys, chats, health, messages, providers, sources, vector_space
 from app.core.config import settings
-from app.db.init_db import init_db
+from app.db.init_db import init_db, recover_stuck_pending_sources
 
 logging.basicConfig(
     level=getattr(logging, settings.LOG_LEVEL.upper(), logging.INFO),
@@ -26,6 +26,9 @@ async def lifespan(_app: FastAPI):
             "JWT_SECRET conserva el valor de ejemplo. Define una clave aleatoria robusta en .env."
         )
     init_db()
+    recovered = recover_stuck_pending_sources()
+    if recovered:
+        logger.warning("Recuperadas %d fuente(s) huerfana(s) en estado pending tras reinicio.", recovered)
     logger.info("Base de datos y directorios de almacenamiento inicializados.")
     yield
 
