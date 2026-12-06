@@ -277,7 +277,7 @@ Todas las rutas requieren JWT y verifican propiedad del `chat_id`.
 
 ---
 
-### 3.5 Mensajes, Consultas RAG y Reportes (`/api/chats/{chat_id}/messages`) `[CONTRATO FIJO - Modulo 3]`
+### 3.5 Mensajes, Consultas RAG y Reportes (`/api/chats/{chat_id}/messages`) `[ACTIVO - Modulo 3]`
 
 #### `GET /api/chats/{chat_id}/messages`
 - Devuelve el historial completo del chat ordenado cronologicamente (`created_at ASC`).

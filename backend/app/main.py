@@ -4,7 +4,7 @@ import logging
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.routes import auth, chats, health, sources
+from app.api.routes import auth, chats, health, messages, sources
 from app.core.config import settings
 from app.db.init_db import init_db
 
@@ -51,3 +51,4 @@ app.include_router(health.router, prefix="/api")
 app.include_router(auth.router, prefix="/api")
 app.include_router(chats.router, prefix="/api")
 app.include_router(sources.router, prefix="/api")
+app.include_router(messages.router, prefix="/api")

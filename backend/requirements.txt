@@ -23,6 +23,8 @@ openpyxl==3.1.5
 google-genai==1.10.0
 
 # ==============================================================================
-# Modulo 3 (se activara al construir adaptador RAG R2 hibrido y cliente DeepSeek):
-#   openai, tiktoken, numpy, scikit-learn
+# Modulo 3: Adaptador RAG R2 Hibrido (Parcial-2) y Cliente LLM DeepSeek
 # ==============================================================================
+openai==1.66.3
+tiktoken==0.9.0
+scikit-learn==1.6.1

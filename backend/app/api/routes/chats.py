@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+import logging
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import ValidationError
@@ -12,7 +13,10 @@ from app.models.message import Message
 from app.models.source import Source
 from app.models.user import User
 from app.schemas.chat import ChatConfig, ChatConfigUpdate, ChatCreate, ChatResponse, ChatUpdate
-from app.services.ingestion_service import delete_chat_storage
+from app.services.ingestion_service import delete_chat_storage, read_markdown_safe
+from app.services.rag_adapter import get_rag_service
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/chats", tags=["chats"])
 
@@ -152,9 +156,43 @@ def update_chat_config(
         ) from exc
 
     # Asignar nuevo diccionario para garantizar deteccion de cambio en columnas JSON
+    chunk_changed = (
+        validated.chunk_size != current_config.get("chunk_size")
+        or validated.chunk_overlap != current_config.get("chunk_overlap")
+    )
     chat.config = dict(validated.model_dump())
     chat.updated_at = datetime.now(timezone.utc)
     db.commit()
+
+    # Re-indexar fuentes existentes si cambiaron parametros de fragmentacion
+    if chunk_changed:
+        sources = db.execute(
+            select(Source).where(
+                Source.chat_id == chat.id,
+                Source.user_id == chat.user_id,
+                Source.status == "indexed",
+            )
+        ).scalars().all()
+        if sources:
+            rag_service = get_rag_service()
+            for src in sources:
+                try:
+                    md_text = read_markdown_safe(src.markdown_path)
+                    res = rag_service.index_markdown(
+                        user_id=chat.user_id,
+                        chat_id=chat.id,
+                        source_id=src.id,
+                        source_name=src.original_name,
+                        markdown_text=md_text,
+                        chunk_size=validated.chunk_size,
+                        chunk_overlap=validated.chunk_overlap,
+                    )
+                    if isinstance(res, dict) and "chunk_count" in res:
+                        src.chunk_count = int(res["chunk_count"])
+                except Exception as exc:
+                    logger.warning("No se pudo re-indexar fuente %s tras cambio de config: %s", src.id, exc)
+            db.commit()
+
     db.refresh(chat)
     src_cnt, msg_cnt = _get_chat_counts(db, chat.id, chat.user_id)
     return _serialize_chat(chat, source_count=src_cnt, message_count=msg_cnt)
@@ -173,4 +211,8 @@ def delete_chat(
     db.delete(chat)
     db.commit()
     delete_chat_storage(user_id, chat_id)
+    try:
+        get_rag_service().delete_chat_index(user_id, chat_id)
+    except Exception as exc:
+        logger.warning("No se pudo limpiar indice vectorial del chat %s: %s", chat_id, exc)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
