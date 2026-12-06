@@ -16,10 +16,14 @@ class Settings(BaseSettings):
     APP_ENV: str = "production"
     LOG_LEVEL: str = "INFO"
 
-    # Seguridad JWT
+    # Seguridad JWT y cifrado de credenciales BYOK
     JWT_SECRET: str = "CAMBIA_ESTE_SECRETO_EN_PRODUCCION_MINIMO_32_CHARS"
     JWT_ALGORITHM: str = "HS256"
     JWT_EXPIRE_MINUTES: int = 1440
+    CREDENTIALS_ENCRYPTION_KEY: str = ""
+    CHAT_API_KEY_RATE_LIMIT_PER_MINUTE: int = 30
+    SERVER_DEEPSEEK_MODELS: str = "deepseek-v4-pro,deepseek-flash"
+    SERVER_GEMINI_MODELS: str = "gemini-4-hydrogen,gemini-3.8-flash"
 
     # Base de datos
     DATABASE_URL: str = "sqlite:////app/data/db/app.db"
@@ -82,6 +86,14 @@ class Settings(BaseSettings):
     @property
     def vector_db_path(self) -> Path:
         return Path(self.VECTOR_DB_DIR)
+
+    @property
+    def server_deepseek_models_list(self) -> list[str]:
+        return [m.strip() for m in self.SERVER_DEEPSEEK_MODELS.split(",") if m.strip()]
+
+    @property
+    def server_gemini_models_list(self) -> list[str]:
+        return [m.strip() for m in self.SERVER_GEMINI_MODELS.split(",") if m.strip()]
 
 
 @lru_cache

@@ -1,13 +1,17 @@
+from collections import deque
 from datetime import datetime, timezone
 import logging
 import re
+import threading
+import time
 import unicodedata
+import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_owned_chat
+from app.api.deps import ChatAccessContext, get_chat_for_message_post, get_owned_chat
 from app.core.config import settings
 from app.db.session import get_db
 from app.models.chat import Chat, default_chat_config
@@ -15,12 +19,36 @@ from app.models.message import Message
 from app.models.source import Source
 from app.schemas.message import ChatQueryRequest, ChatTurnResponse, CitationItem, MessageResponse
 from app.services.ingestion_service import IngestionError, read_markdown_safe
-from app.services.llm_service import LLMServiceError, generate_rag_response
+from app.services.llm_service import LLMServiceError, generate_rag_response, resolve_llm_config
 from app.services.rag_adapter import BaseRAGService, get_rag_service, retrieve_with_compat
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/chats/{chat_id}/messages", tags=["messages"])
+
+_api_key_hits: dict[str, deque[float]] = {}
+_api_key_hits_lock = threading.Lock()
+
+
+def reset_chat_api_key_rate_limits() -> None:
+    with _api_key_hits_lock:
+        _api_key_hits.clear()
+
+
+def _enforce_chat_api_key_rate_limit(chat_id: str) -> None:
+    limit = max(1, int(settings.CHAT_API_KEY_RATE_LIMIT_PER_MINUTE))
+    now = time.monotonic()
+    cutoff = now - 60.0
+    with _api_key_hits_lock:
+        bucket = _api_key_hits.setdefault(chat_id, deque())
+        while bucket and bucket[0] <= cutoff:
+            bucket.popleft()
+        if len(bucket) >= limit:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Limite de peticiones por minuto alcanzado para la API Key de este chat.",
+            )
+        bucket.append(now)
 
 
 def _serialize_message(msg: Message) -> MessageResponse:
@@ -51,10 +79,6 @@ def _ensure_sources_hydrated(
     chat_cfg: dict,
     rag_service: BaseRAGService,
 ) -> None:
-    """
-    Si existen fuentes marcadas como indexed antes de habilitar vector_db
-    (por ejemplo subidas en Modulo 2), las indexa automaticamente sobre la marcha.
-    """
     chunk_size = int(chat_cfg.get("chunk_size", settings.RAG_DEFAULT_CHUNK_SIZE))
     chunk_overlap = int(chat_cfg.get("chunk_overlap", settings.RAG_DEFAULT_CHUNK_OVERLAP))
     changed = False
@@ -103,13 +127,14 @@ def list_messages(
     "",
     response_model=ChatTurnResponse,
     status_code=status.HTTP_201_CREATED,
-    summary="Enviar consulta puntual o generar reporte estructurado con RAG",
+    summary="Enviar consulta puntual o reporte (acepta JWT Bearer o X-API-Key del chat)",
 )
 def send_message(
     payload: ChatQueryRequest,
-    chat: Chat = Depends(get_owned_chat),
+    access: ChatAccessContext = Depends(get_chat_for_message_post),
     db: Session = Depends(get_db),
 ) -> ChatTurnResponse:
+    chat = access.chat
     query = payload.content.strip()
     if not query:
         raise HTTPException(
@@ -117,12 +142,19 @@ def send_message(
             detail="El contenido del mensaje no puede estar vacio.",
         )
 
+    if access.auth_mode == "api_key" and access.api_key_record is not None:
+        _enforce_chat_api_key_rate_limit(chat.id)
+
     chat_cfg = {**default_chat_config(), **(chat.config or {})}
     effective_mode = payload.output_mode or chat_cfg.get("output_mode", "chat")
     top_k = int(chat_cfg.get("top_k", settings.RAG_DEFAULT_TOP_K))
     temperature = float(chat_cfg.get("temperature", 0.2))
     system_role = str(chat_cfg.get("system_role", "Analista documental experto"))
     hybrid_alpha = float(chat_cfg.get("hybrid_alpha", settings.RAG_HYBRID_ALPHA))
+
+    should_persist = (access.auth_mode == "jwt") or bool(
+        access.api_key_record and access.api_key_record.save_history
+    )
 
     indexed_sources = db.execute(
         select(Source)
@@ -135,15 +167,6 @@ def send_message(
     ).scalars().all()
 
     now_user = datetime.now(timezone.utc)
-    user_msg = Message(
-        chat_id=chat.id,
-        user_id=chat.user_id,
-        role="user",
-        output_mode=effective_mode,
-        content=query,
-        citations_json=[],
-        created_at=now_user,
-    )
 
     if not indexed_sources:
         assistant_content = (
@@ -151,24 +174,62 @@ def send_message(
             "Sube uno o mas documentos (PDF, DOCX, TXT, MD, CSV, XLSX) o agrega una URL en la pestana **Fuentes** "
             "para responder con evidencia verificada y citas exactas."
         )
-        assistant_msg = Message(
-            chat_id=chat.id,
-            user_id=chat.user_id,
-            role="assistant",
-            output_mode=effective_mode,
-            content=assistant_content,
-            citations_json=[],
-            created_at=datetime.now(timezone.utc),
-        )
-        db.add(user_msg)
-        db.add(assistant_msg)
-        chat.updated_at = datetime.now(timezone.utc)
+        now_asst = datetime.now(timezone.utc)
+
+        if access.auth_mode == "api_key" and access.api_key_record is not None:
+            access.api_key_record.request_count += 1
+            access.api_key_record.last_used_at = now_asst
+
+        if should_persist:
+            user_msg = Message(
+                chat_id=chat.id,
+                user_id=chat.user_id,
+                role="user",
+                output_mode=effective_mode,
+                content=query,
+                citations_json=[],
+                created_at=now_user,
+            )
+            assistant_msg = Message(
+                chat_id=chat.id,
+                user_id=chat.user_id,
+                role="assistant",
+                output_mode=effective_mode,
+                content=assistant_content,
+                citations_json=[],
+                created_at=now_asst,
+            )
+            db.add(user_msg)
+            db.add(assistant_msg)
+            chat.updated_at = now_asst
+            db.commit()
+            db.refresh(user_msg)
+            db.refresh(assistant_msg)
+            return ChatTurnResponse(
+                user_message=_serialize_message(user_msg),
+                assistant_message=_serialize_message(assistant_msg),
+            )
+
         db.commit()
-        db.refresh(user_msg)
-        db.refresh(assistant_msg)
         return ChatTurnResponse(
-            user_message=_serialize_message(user_msg),
-            assistant_message=_serialize_message(assistant_msg),
+            user_message=MessageResponse(
+                id=str(uuid.uuid4()),
+                chat_id=chat.id,
+                role="user",
+                output_mode=effective_mode,
+                content=query,
+                citations=[],
+                created_at=now_user,
+            ),
+            assistant_message=MessageResponse(
+                id=str(uuid.uuid4()),
+                chat_id=chat.id,
+                role="assistant",
+                output_mode=effective_mode,
+                content=assistant_content,
+                citations=[],
+                created_at=now_asst,
+            ),
         )
 
     rag_service = get_rag_service()
@@ -196,21 +257,29 @@ def send_message(
         if s.tabular_summary_json
     ]
 
-    recent_rows = db.execute(
-        select(Message)
-        .where(
-            Message.chat_id == chat.id,
-            Message.user_id == chat.user_id,
-        )
-        .order_by(Message.created_at.desc())
-        .limit(6)
-    ).scalars().all()
-    recent_history = [
-        {"role": m.role, "content": m.content}
-        for m in reversed(recent_rows)
-    ]
+    # En modo X-API-Key con save_history=false nunca se filtra el historial privado del dueno
+    if access.auth_mode == "api_key" and not should_persist:
+        recent_history = [
+            {"role": turn.role, "content": turn.content}
+            for turn in (payload.history or [])[-6:]
+        ]
+    else:
+        recent_rows = db.execute(
+            select(Message)
+            .where(
+                Message.chat_id == chat.id,
+                Message.user_id == chat.user_id,
+            )
+            .order_by(Message.created_at.desc())
+            .limit(6)
+        ).scalars().all()
+        recent_history = [
+            {"role": m.role, "content": m.content}
+            for m in reversed(recent_rows)
+        ]
 
     try:
+        llm_config = resolve_llm_config(db, chat.user_id, chat_cfg)
         llm_result = generate_rag_response(
             query=query,
             retrieved_chunks=retrieved_chunks,
@@ -219,30 +288,67 @@ def send_message(
             temperature=temperature,
             tabular_sources=tabular_sources,
             recent_history=recent_history,
+            llm_config=llm_config,
         )
     except LLMServiceError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
 
-    assistant_msg = Message(
-        chat_id=chat.id,
-        user_id=chat.user_id,
-        role="assistant",
-        output_mode=effective_mode,
-        content=llm_result["content"],
-        citations_json=llm_result["citations"],
-        created_at=datetime.now(timezone.utc),
-    )
+    now_asst = datetime.now(timezone.utc)
+    if access.auth_mode == "api_key" and access.api_key_record is not None:
+        access.api_key_record.request_count += 1
+        access.api_key_record.last_used_at = now_asst
 
-    db.add(user_msg)
-    db.add(assistant_msg)
-    chat.updated_at = datetime.now(timezone.utc)
+    if should_persist:
+        user_msg = Message(
+            chat_id=chat.id,
+            user_id=chat.user_id,
+            role="user",
+            output_mode=effective_mode,
+            content=query,
+            citations_json=[],
+            created_at=now_user,
+        )
+        assistant_msg = Message(
+            chat_id=chat.id,
+            user_id=chat.user_id,
+            role="assistant",
+            output_mode=effective_mode,
+            content=llm_result["content"],
+            citations_json=llm_result["citations"],
+            created_at=now_asst,
+        )
+        db.add(user_msg)
+        db.add(assistant_msg)
+        chat.updated_at = now_asst
+        db.commit()
+        db.refresh(user_msg)
+        db.refresh(assistant_msg)
+        return ChatTurnResponse(
+            user_message=_serialize_message(user_msg),
+            assistant_message=_serialize_message(assistant_msg),
+        )
+
     db.commit()
-    db.refresh(user_msg)
-    db.refresh(assistant_msg)
-
+    citations = [CitationItem.model_validate(item) for item in llm_result["citations"]]
     return ChatTurnResponse(
-        user_message=_serialize_message(user_msg),
-        assistant_message=_serialize_message(assistant_msg),
+        user_message=MessageResponse(
+            id=str(uuid.uuid4()),
+            chat_id=chat.id,
+            role="user",
+            output_mode=effective_mode,
+            content=query,
+            citations=[],
+            created_at=now_user,
+        ),
+        assistant_message=MessageResponse(
+            id=str(uuid.uuid4()),
+            chat_id=chat.id,
+            role="assistant",
+            output_mode=effective_mode,
+            content=llm_result["content"],
+            citations=citations,
+            created_at=now_asst,
+        ),
     )
 
 

@@ -5,7 +5,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 
-from app.api.routes import auth, chats, health, messages, sources, vector_space
+from app.api.routes import auth, chat_api_keys, chats, health, messages, providers, sources, vector_space
 from app.core.config import settings
 from app.db.init_db import init_db
 
@@ -51,7 +51,9 @@ app.add_middleware(
 
 app.include_router(health.router, prefix="/api")
 app.include_router(auth.router, prefix="/api")
+app.include_router(providers.router, prefix="/api")
 app.include_router(chats.router, prefix="/api")
+app.include_router(chat_api_keys.router, prefix="/api")
 app.include_router(sources.router, prefix="/api")
 app.include_router(messages.router, prefix="/api")
 app.include_router(vector_space.router, prefix="/api")

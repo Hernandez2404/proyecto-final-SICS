@@ -10,6 +10,7 @@ from app.api.deps import get_current_user, get_owned_chat
 from app.db.session import get_db
 from app.models.chat import Chat, default_chat_config
 from app.models.message import Message
+from app.models.provider_credential import UserProviderCredential
 from app.models.source import Source
 from app.models.user import User
 from app.schemas.chat import ChatConfig, ChatConfigUpdate, ChatCreate, ChatResponse, ChatUpdate
@@ -88,6 +89,46 @@ def list_chats(
     ]
 
 
+def _resolve_and_validate_llm_config(
+    db: Session,
+    user_id: str,
+    merged: dict,
+) -> ChatConfig:
+    if merged.get("llm_source") == "user":
+        cred_id = merged.get("llm_credential_id")
+        if not cred_id:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=[
+                    {
+                        "loc": ["body", "llm_credential_id"],
+                        "msg": "Debes seleccionar una credencial propia cuando llm_source es 'user'.",
+                        "type": "value_error",
+                    }
+                ],
+            )
+        cred = db.execute(
+            select(UserProviderCredential).where(
+                UserProviderCredential.id == cred_id,
+                UserProviderCredential.user_id == user_id,
+            )
+        ).scalar_one_or_none()
+        if cred is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Credencial de proveedor no encontrada.",
+            )
+        merged["llm_provider"] = cred.provider
+
+    try:
+        return ChatConfig.model_validate(merged)
+    except ValidationError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=exc.errors(include_context=False),
+        ) from exc
+
+
 @router.post(
     "",
     response_model=ChatResponse,
@@ -99,7 +140,12 @@ def create_chat(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> ChatResponse:
-    config_obj = payload.config if payload.config is not None else ChatConfig(**default_chat_config())
+    if payload.config is not None:
+        config_obj = _resolve_and_validate_llm_config(
+            db, current_user.id, payload.config.model_dump()
+        )
+    else:
+        config_obj = ChatConfig(**default_chat_config())
     chat = Chat(
         user_id=current_user.id,
         title=payload.title,
@@ -147,14 +193,10 @@ def update_chat_config(
     current_config = {**default_chat_config(), **(chat.config or {})}
     updates = payload.model_dump(exclude_unset=True)
     merged = {**current_config, **updates}
+    if merged.get("llm_source") == "server":
+        merged["llm_credential_id"] = None
 
-    try:
-        validated = ChatConfig.model_validate(merged)
-    except ValidationError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail=exc.errors(include_context=False),
-        ) from exc
+    validated = _resolve_and_validate_llm_config(db, chat.user_id, merged)
 
     # Asignar nuevo diccionario para garantizar deteccion de cambio en columnas JSON
     chunk_changed = (

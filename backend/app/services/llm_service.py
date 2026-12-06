@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 import json
 import logging
 import re
@@ -8,14 +9,37 @@ from typing import Any
 
 from google import genai
 from google.genai import types
+import httpx
 from openai import OpenAI
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from app.core.config import settings
+from app.core.crypto import decrypt_secret
+from app.models.provider_credential import UserProviderCredential
+from app.services.ingestion_service import IngestionError, validate_public_url
 from app.services.rag_adapter import count_tokens
 
 logger = logging.getLogger(__name__)
 
 _CITATION_INLINE_RE = re.compile(r"\[([^[\]\n]+?\|[^[\]\n]+?)\](?!\()")
+_NON_CHAT_MODEL_TOKENS = (
+    "embedding",
+    "tts",
+    "image",
+    "imagen",
+    "lyria",
+    "veo",
+    "audio",
+    "whisper",
+    "dall-e",
+    "moderation",
+    "transcribe",
+    "robotics",
+    "computer-use",
+    "live",
+    "aqa",
+)
 
 
 class LLMServiceError(Exception):
@@ -25,8 +49,187 @@ class LLMServiceError(Exception):
         self.status_code = status_code
 
 
+@dataclass(frozen=True)
+class ResolvedLLMConfig:
+    source: str                      # "server" | "user"
+    provider: str                    # "deepseek" | "gemini" | "openai" | "openai_compatible"
+    model: str
+    api_key: str
+    base_url: str | None = None
+
+
 def _norm_locator(value: str) -> str:
     return re.sub(r"\s+", " ", str(value or "").replace("–", "-").replace("—", "-")).strip().lower()
+
+
+def get_server_models_catalog() -> list[dict[str, Any]]:
+    options: list[dict[str, Any]] = []
+    default_provider = settings.LLM_PROVIDER.strip().lower()
+
+    if settings.DEEPSEEK_API_KEY.strip():
+        for model in settings.server_deepseek_models_list:
+            options.append(
+                {
+                    "provider": "deepseek",
+                    "model": model,
+                    "label": f"DeepSeek · {model}",
+                    "is_default": (default_provider == "deepseek" and model == settings.DEEPSEEK_MODEL),
+                }
+            )
+
+    if settings.GEMINI_API_KEY.strip():
+        for model in settings.server_gemini_models_list:
+            options.append(
+                {
+                    "provider": "gemini",
+                    "model": model,
+                    "label": f"Google Gemini · {model}",
+                    "is_default": (default_provider == "gemini" and model == settings.GEMINI_LLM_MODEL),
+                }
+            )
+
+    if options and not any(o["is_default"] for o in options):
+        options[0]["is_default"] = True
+    return options
+
+
+def resolve_llm_config(db: Session | None, user_id: str, chat_cfg: dict[str, Any]) -> ResolvedLLMConfig:
+    source = str(chat_cfg.get("llm_source") or "server").strip().lower()
+    provider = str(chat_cfg.get("llm_provider") or settings.LLM_PROVIDER).strip().lower()
+    model = str(chat_cfg.get("llm_model") or "").strip()
+
+    if source == "user":
+        cred_id = chat_cfg.get("llm_credential_id")
+        if not cred_id or db is None:
+            raise LLMServiceError(
+                "El chat esta configurado con proveedor propio, pero falta llm_credential_id.",
+                status_code=400,
+            )
+        cred = db.execute(
+            select(UserProviderCredential).where(
+                UserProviderCredential.id == cred_id,
+                UserProviderCredential.user_id == user_id,
+            )
+        ).scalar_one_or_none()
+        if cred is None:
+            raise LLMServiceError(
+                "La credencial de proveedor configurada en el chat ya no existe. Selecciona otro modelo en Parametros.",
+                status_code=400,
+            )
+        try:
+            api_key = decrypt_secret(cred.api_key_encrypted)
+        except ValueError as exc:
+            raise LLMServiceError(str(exc), status_code=500) from exc
+
+        base_url = cred.base_url
+        if cred.provider == "openai_compatible":
+            if not base_url:
+                raise LLMServiceError("La credencial openai_compatible no tiene base_url.", status_code=400)
+            try:
+                base_url = validate_public_url(base_url)
+            except IngestionError as exc:
+                raise LLMServiceError(exc.message, status_code=400) from exc
+        elif cred.provider == "deepseek" and not base_url:
+            base_url = settings.DEEPSEEK_BASE_URL.strip()
+
+        resolved_model = model or (
+            settings.GEMINI_LLM_MODEL if cred.provider == "gemini" else settings.DEEPSEEK_MODEL
+        )
+        return ResolvedLLMConfig(
+            source="user",
+            provider=cred.provider,
+            model=resolved_model,
+            api_key=api_key,
+            base_url=base_url,
+        )
+
+    # source == "server"
+    if provider not in {"deepseek", "gemini"}:
+        provider = settings.LLM_PROVIDER.strip().lower()
+        if provider not in {"deepseek", "gemini"}:
+            provider = "deepseek"
+
+    if provider == "gemini":
+        resolved_model = model or settings.GEMINI_LLM_MODEL
+        return ResolvedLLMConfig(
+            source="server",
+            provider="gemini",
+            model=resolved_model,
+            api_key=settings.GEMINI_API_KEY.strip(),
+            base_url=None,
+        )
+
+    resolved_model = model or settings.DEEPSEEK_MODEL
+    return ResolvedLLMConfig(
+        source="server",
+        provider="deepseek",
+        model=resolved_model,
+        api_key=settings.DEEPSEEK_API_KEY.strip(),
+        base_url=settings.DEEPSEEK_BASE_URL.strip(),
+    )
+
+
+def discover_provider_models(provider: str, api_key: str, base_url: str | None = None) -> list[str]:
+    """
+    Consulta en vivo los modelos disponibles para una credencial externa.
+    Filtra modelos de embeddings/audio/imagen para mostrar modelos de chat.
+    """
+    prov = provider.strip().lower()
+    if prov == "gemini":
+        try:
+            client = genai.Client(api_key=api_key.strip())
+            names: list[str] = []
+            for m in client.models.list():
+                raw_name = (m.name or "").removeprefix("models/").strip()
+                lower = raw_name.lower()
+                if not raw_name:
+                    continue
+                if any(tok in lower for tok in _NON_CHAT_MODEL_TOKENS):
+                    continue
+                if lower.startswith(("gemini-", "gemma-")):
+                    names.append(raw_name)
+            return sorted(set(names))
+        except Exception as exc:
+            raise LLMServiceError(f"No se pudo conectar con Google Gemini: {exc}", status_code=502) from exc
+
+    # DeepSeek / OpenAI / OpenAI-compatible
+    if prov == "deepseek":
+        target_base = (base_url or settings.DEEPSEEK_BASE_URL).strip().rstrip("/")
+    elif prov == "openai":
+        target_base = (base_url or "https://api.openai.com/v1").strip().rstrip("/")
+    else:
+        if not base_url:
+            raise LLMServiceError("base_url es obligatorio para openai_compatible.", status_code=400)
+        try:
+            target_base = validate_public_url(base_url).rstrip("/")
+        except IngestionError as exc:
+            raise LLMServiceError(exc.message, status_code=400) from exc
+
+    models_url = f"{target_base}/models"
+    try:
+        with httpx.Client(timeout=20.0, follow_redirects=True) as client:
+            resp = client.get(models_url, headers={"Authorization": f"Bearer {api_key.strip()}"})
+        if resp.status_code in (401, 403):
+            raise LLMServiceError("API Key rechazada por el proveedor (401/403).", status_code=400)
+        if resp.status_code >= 400:
+            raise LLMServiceError(
+                f"El proveedor respondio HTTP {resp.status_code} al listar modelos.",
+                status_code=502,
+            )
+        payload = resp.json()
+        raw_items = payload.get("data", []) if isinstance(payload, dict) else []
+        ids: list[str] = []
+        for item in raw_items:
+            mid = str(item.get("id") or "").strip() if isinstance(item, dict) else ""
+            lower = mid.lower()
+            if not mid or any(tok in lower for tok in _NON_CHAT_MODEL_TOKENS):
+                continue
+            ids.append(mid)
+        return sorted(set(ids))[:150]
+    except LLMServiceError:
+        raise
+    except Exception as exc:
+        raise LLMServiceError(f"Error conectando con {models_url}: {exc}", status_code=502) from exc
 
 
 def _build_system_prompt(system_role: str, output_mode: str) -> str:
@@ -86,7 +289,6 @@ def build_context_block(
             truncated = True
             break
         if not blocks and t_block > limit:
-            # Conservar al menos el primer fragmento recortado de forma segura
             approx_chars = max(500, limit * 3)
             blocks.append(block[:approx_chars])
             used_chunks.append(chunk)
@@ -132,26 +334,37 @@ def _build_tabular_context(tabular_sources: list[dict[str, Any]], max_chars: int
     return "\n\n".join(parts)
 
 
-def _call_deepseek(
+def _call_openai_style(
+    provider_label: str,
+    api_key: str,
+    base_url: str | None,
+    model_id: str,
     system_prompt: str,
     user_prompt: str,
     temperature: float,
     max_tokens: int,
 ) -> str:
-    api_key = settings.DEEPSEEK_API_KEY.strip()
     if not api_key:
-        raise LLMServiceError("DEEPSEEK_API_KEY no esta configurada en el servidor.", status_code=503)
+        raise LLMServiceError(f"API key no configurada para {provider_label}.", status_code=503)
 
-    client = OpenAI(api_key=api_key, base_url=settings.DEEPSEEK_BASE_URL.strip())
+    client_kwargs: dict[str, Any] = {"api_key": api_key}
+    if base_url:
+        client_kwargs["base_url"] = base_url
+    client = OpenAI(**client_kwargs)
+
     kwargs_extra: dict[str, Any] = {}
-    if settings.DEEPSEEK_DISABLE_THINKING and settings.DEEPSEEK_MODEL.lower().startswith("deepseek"):
+    if (
+        provider_label == "deepseek"
+        and settings.DEEPSEEK_DISABLE_THINKING
+        and model_id.lower().startswith("deepseek")
+    ):
         kwargs_extra["extra_body"] = {"thinking": {"type": "disabled"}}
 
     last_exc: Exception | None = None
     for attempt in range(3):
         try:
             resp = client.chat.completions.create(
-                model=settings.DEEPSEEK_MODEL,
+                model=model_id,
                 messages=[
                     {"role": "system", "content": system_prompt},
                     {"role": "user", "content": user_prompt},
@@ -162,40 +375,45 @@ def _call_deepseek(
             )
             content = (resp.choices[0].message.content or "").strip()
             if not content:
-                raise LLMServiceError("DeepSeek devolvio una respuesta vacia.", status_code=502)
+                raise LLMServiceError(f"{provider_label} devolvio una respuesta vacia.", status_code=502)
             return content
         except Exception as exc:
             last_exc = exc
             if attempt < 2:
                 wait_s = 2 ** (attempt + 1)
-                logger.warning("Error llamando a DeepSeek (%s); reintentando en %ss...", exc, wait_s)
+                logger.warning("Error llamando a %s/%s (%s); reintentando en %ss...", provider_label, model_id, exc, wait_s)
                 time.sleep(wait_s)
-    raise LLMServiceError(f"Error al consultar DeepSeek ({settings.DEEPSEEK_MODEL}): {last_exc}", status_code=502)
+    raise LLMServiceError(f"Error al consultar {provider_label} ({model_id}): {last_exc}", status_code=502)
 
 
-def _call_gemini(
+def _call_gemini_model(
+    api_key: str,
+    model_id: str,
     system_prompt: str,
     user_prompt: str,
     temperature: float,
     max_tokens: int,
 ) -> str:
-    api_key = settings.GEMINI_API_KEY.strip()
     if not api_key:
-        raise LLMServiceError("GEMINI_API_KEY no esta configurada en el servidor.", status_code=503)
+        raise LLMServiceError("GEMINI_API_KEY no esta configurada.", status_code=503)
 
     client = genai.Client(api_key=api_key)
     last_exc: Exception | None = None
+    use_thinking_cfg = True
+
     for attempt in range(3):
         try:
+            cfg_kwargs: dict[str, Any] = {
+                "system_instruction": system_prompt,
+                "temperature": temperature,
+                "max_output_tokens": max_tokens,
+            }
+            if use_thinking_cfg:
+                cfg_kwargs["thinking_config"] = types.ThinkingConfig(thinking_budget=0)
             resp = client.models.generate_content(
-                model=settings.GEMINI_LLM_MODEL,
+                model=model_id,
                 contents=user_prompt,
-                config=types.GenerateContentConfig(
-                    system_instruction=system_prompt,
-                    temperature=temperature,
-                    max_output_tokens=max_tokens,
-                    thinking_config=types.ThinkingConfig(thinking_budget=0),
-                ),
+                config=types.GenerateContentConfig(**cfg_kwargs),
             )
             content = (resp.text or "").strip()
             if not content:
@@ -203,11 +421,14 @@ def _call_gemini(
             return content
         except Exception as exc:
             last_exc = exc
+            if use_thinking_cfg and "thinking" in str(exc).lower():
+                use_thinking_cfg = False
+                continue
             if attempt < 2:
                 wait_s = 2 ** (attempt + 1)
-                logger.warning("Error llamando a Gemini (%s); reintentando en %ss...", exc, wait_s)
+                logger.warning("Error llamando a Gemini/%s (%s); reintentando en %ss...", model_id, exc, wait_s)
                 time.sleep(wait_s)
-    raise LLMServiceError(f"Error al consultar Gemini ({settings.GEMINI_LLM_MODEL}): {last_exc}", status_code=502)
+    raise LLMServiceError(f"Error al consultar Gemini ({model_id}): {last_exc}", status_code=502)
 
 
 def _invoke_with_fallback(
@@ -215,25 +436,84 @@ def _invoke_with_fallback(
     user_prompt: str,
     temperature: float,
     max_tokens: int,
+    llm_config: ResolvedLLMConfig | None = None,
 ) -> tuple[str, str]:
-    primary = settings.LLM_PROVIDER.strip().lower()
-    order = ["gemini", "deepseek"] if primary == "gemini" else ["deepseek", "gemini"]
+    # Si el usuario configuro explicitamente su propia credencial externa, se respeta sin fallback oculto al servidor
+    if llm_config is not None and llm_config.source == "user":
+        if llm_config.provider == "gemini":
+            content = _call_gemini_model(
+                api_key=llm_config.api_key,
+                model_id=llm_config.model,
+                system_prompt=system_prompt,
+                user_prompt=user_prompt,
+                temperature=temperature,
+                max_tokens=max_tokens,
+            )
+        else:
+            content = _call_openai_style(
+                provider_label=llm_config.provider,
+                api_key=llm_config.api_key,
+                base_url=llm_config.base_url,
+                model_id=llm_config.model,
+                system_prompt=system_prompt,
+                user_prompt=user_prompt,
+                temperature=temperature,
+                max_tokens=max_tokens,
+            )
+        return content, llm_config.model
+
+    # Modo servidor: intenta el proveedor/modelo elegido en el chat y cae al proveedor alternativo del servidor si falla
+    primary_provider = (
+        llm_config.provider
+        if llm_config is not None and llm_config.provider in {"deepseek", "gemini"}
+        else settings.LLM_PROVIDER.strip().lower()
+    )
+    primary_model = llm_config.model if llm_config is not None else None
+
+    if primary_provider == "gemini":
+        attempts = [
+            ("gemini", primary_model or settings.GEMINI_LLM_MODEL),
+            ("deepseek", settings.DEEPSEEK_MODEL),
+        ]
+    else:
+        attempts = [
+            ("deepseek", primary_model or settings.DEEPSEEK_MODEL),
+            ("gemini", settings.GEMINI_LLM_MODEL),
+        ]
 
     errors: list[str] = []
-    for provider in order:
+    for provider, model_id in attempts:
         if provider == "deepseek" and not settings.DEEPSEEK_API_KEY.strip():
-            errors.append("deepseek: sin API key")
+            errors.append("deepseek: sin API key en servidor")
             continue
         if provider == "gemini" and not settings.GEMINI_API_KEY.strip():
-            errors.append("gemini: sin API key")
+            errors.append("gemini: sin API key en servidor")
             continue
         try:
             if provider == "deepseek":
-                return _call_deepseek(system_prompt, user_prompt, temperature, max_tokens), settings.DEEPSEEK_MODEL
-            return _call_gemini(system_prompt, user_prompt, temperature, max_tokens), settings.GEMINI_LLM_MODEL
+                text = _call_openai_style(
+                    provider_label="deepseek",
+                    api_key=settings.DEEPSEEK_API_KEY.strip(),
+                    base_url=settings.DEEPSEEK_BASE_URL.strip(),
+                    model_id=model_id,
+                    system_prompt=system_prompt,
+                    user_prompt=user_prompt,
+                    temperature=temperature,
+                    max_tokens=max_tokens,
+                )
+            else:
+                text = _call_gemini_model(
+                    api_key=settings.GEMINI_API_KEY.strip(),
+                    model_id=model_id,
+                    system_prompt=system_prompt,
+                    user_prompt=user_prompt,
+                    temperature=temperature,
+                    max_tokens=max_tokens,
+                )
+            return text, model_id
         except LLMServiceError as exc:
-            logger.warning("Proveedor LLM '%s' fallo: %s", provider, exc.message)
-            errors.append(f"{provider}: {exc.message}")
+            logger.warning("Proveedor LLM '%s/%s' fallo: %s", provider, model_id, exc.message)
+            errors.append(f"{provider}/{model_id}: {exc.message}")
 
     raise LLMServiceError(
         "Ningun proveedor LLM configurado pudo completar la solicitud: " + " | ".join(errors),
@@ -245,10 +525,6 @@ def build_verified_citations(
     answer_text: str,
     context_chunks: list[dict[str, Any]],
 ) -> list[dict[str, Any]]:
-    """
-    Valida automaticamente los localizadores [archivo | seccion | Lx-Ly] citados
-    por el LLM contra los fragmentos realmente recuperados (mejoras D19 y D26 de Parcial-2).
-    """
     by_norm_locator: dict[str, dict[str, Any]] = {
         _norm_locator(c["locator"]): c for c in context_chunks
     }
@@ -263,7 +539,6 @@ def build_verified_citations(
 
         matched_chunk = by_norm_locator.get(norm_key)
         if matched_chunk is None:
-            # Coincidencia flexible: mismo archivo + mismo rango de lineas
             for c in context_chunks:
                 src_norm = _norm_locator(c["source_name"])
                 line_tag = f"l{c['line_start']}-l{c['line_end']}" if c.get("line_start") is not None else ""
@@ -311,7 +586,6 @@ def build_verified_citations(
                 }
             )
 
-    # Anexar fragmentos recuperados restantes usados en contexto para trazabilidad completa
     for c in context_chunks:
         if c["chunk_id"] not in seen_chunk_ids:
             seen_chunk_ids.add(c["chunk_id"])
@@ -343,6 +617,7 @@ def generate_rag_response(
     temperature: float,
     tabular_sources: list[dict[str, Any]] | None = None,
     recent_history: list[dict[str, str]] | None = None,
+    llm_config: ResolvedLLMConfig | None = None,
 ) -> dict[str, Any]:
     context_text, used_chunks, tokens_context, context_truncated = build_context_block(retrieved_chunks)
     tabular_block = _build_tabular_context(tabular_sources or [])
@@ -374,12 +649,22 @@ def generate_rag_response(
     max_tokens = (
         settings.REPORT_MAX_OUTPUT_TOKENS if output_mode == "report" else settings.LLM_MAX_OUTPUT_TOKENS
     )
-    answer_text, model_used = _invoke_with_fallback(
-        system_prompt=system_prompt,
-        user_prompt=user_prompt,
-        temperature=temperature,
-        max_tokens=max_tokens,
-    )
+    if llm_config is not None:
+        answer_text, model_used = _invoke_with_fallback(
+            system_prompt,
+            user_prompt,
+            temperature,
+            max_tokens,
+            llm_config=llm_config,
+        )
+    else:
+        answer_text, model_used = _invoke_with_fallback(
+            system_prompt,
+            user_prompt,
+            temperature,
+            max_tokens,
+        )
+
     citations = build_verified_citations(answer_text, used_chunks)
 
     return {
