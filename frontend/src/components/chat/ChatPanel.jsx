@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { LatentField } from "../ui/LatentField.jsx";
-import { CircleAlert, FileChartColumn, Info, Menu, MessageCircleQuestion, PanelRightOpen, RotateCcw } from "lucide-react";
+import { CircleAlert, FileChartColumn, Info, Menu, MessageCircleQuestion, Orbit, PanelRightOpen, RotateCcw } from "lucide-react";
 import { api } from "../../lib/api.js";
 import { useToast } from "../ui/Toast.jsx";
 import { Segmented } from "../ui/Segmented.jsx";
@@ -29,7 +29,16 @@ const MODE_OPTIONS = [
   },
 ];
 
-export function ChatPanel({ chat, onOpenSidebar, onOpenPanel, onTouched, showSidebarButton, showPanelButton, sources }) {
+export function ChatPanel({
+  chat,
+  onOpenSidebar,
+  onOpenPanel,
+  onOpenVectorSpace,
+  onTouched,
+  showSidebarButton,
+  showPanelButton,
+  sources,
+}) {
   const toast = useToast();
   const [messages, setMessages] = useState([]);
   const [loadState, setLoadState] = useState("loading"); // loading | ready | unavailable | error
@@ -192,6 +201,20 @@ export function ChatPanel({ chat, onOpenSidebar, onOpenPanel, onTouched, showSid
           size="sm"
           className="order-last w-full sm:order-none sm:w-[376px] sm:shrink-0"
         />
+        {onOpenVectorSpace && (
+          <button
+            type="button"
+            onClick={onOpenVectorSpace}
+            className={cn(iconBtn, "2xl:w-auto 2xl:gap-1.5 2xl:px-2.5 2xl:text-xs 2xl:text-muted")}
+            title="Ver el índice de este chat en 3D"
+            aria-label="Abrir espacio vectorial"
+          >
+            <Orbit className="size-[18px] text-uv" aria-hidden="true" />
+            <span className="hidden whitespace-nowrap 2xl:inline" aria-hidden="true">
+              Espacio vectorial
+            </span>
+          </button>
+        )}
         {showPanelButton && (
           <button type="button" onClick={() => onOpenPanel("sources")} className={iconBtn} aria-label="Abrir fuentes y parámetros">
             <PanelRightOpen className="size-[19px]" />

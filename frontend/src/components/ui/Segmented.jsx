@@ -64,7 +64,7 @@ export function Segmented({
             tabIndex={selected ? 0 : -1}
             onClick={() => onChange(opt.value)}
             title={opt.title}
-            aria-label={opt.title && typeof opt.label === "string" ? opt.label : undefined}
+            aria-label={opt.ariaLabel || (opt.title && typeof opt.label === "string" ? opt.label : undefined)}
             className={cn(
               "relative z-10 inline-flex min-w-0 items-center justify-center gap-1.5 rounded-full px-3 font-medium transition-colors duration-200",
               h,
