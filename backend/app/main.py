@@ -1,0 +1,52 @@
+from contextlib import asynccontextmanager
+import logging
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from app.api.routes import auth, chats, health
+from app.core.config import settings
+from app.db.init_db import init_db
+
+logging.basicConfig(
+    level=getattr(logging, settings.LOG_LEVEL.upper(), logging.INFO),
+    format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
+)
+logger = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    if (
+        settings.APP_ENV == "production"
+        and settings.JWT_SECRET.startswith("CAMBIA_ESTE_SECRETO")
+    ):
+        logger.warning(
+            "JWT_SECRET conserva el valor de ejemplo. Define una clave aleatoria robusta en .env."
+        )
+    init_db()
+    logger.info("Base de datos y directorios de almacenamiento inicializados.")
+    yield
+
+
+app = FastAPI(
+    title=settings.APP_NAME,
+    version="0.1.0",
+    description="API backend multiusuario tipo NotebookLM con RAG parametrizable (R2 Hibrida).",
+    docs_url="/api/docs",
+    redoc_url="/api/redoc",
+    openapi_url="/api/openapi.json",
+    lifespan=lifespan,
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.cors_origins_list,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+app.include_router(health.router, prefix="/api")
+app.include_router(auth.router, prefix="/api")
+app.include_router(chats.router, prefix="/api")

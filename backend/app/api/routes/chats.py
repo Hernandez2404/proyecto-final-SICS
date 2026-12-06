@@ -1,0 +1,173 @@
+from datetime import datetime, timezone
+
+from fastapi import APIRouter, Depends, HTTPException, Response, status
+from pydantic import ValidationError
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.api.deps import get_current_user, get_owned_chat
+from app.db.session import get_db
+from app.models.chat import Chat, default_chat_config
+from app.models.message import Message
+from app.models.source import Source
+from app.models.user import User
+from app.schemas.chat import ChatConfig, ChatConfigUpdate, ChatCreate, ChatResponse, ChatUpdate
+
+router = APIRouter(prefix="/chats", tags=["chats"])
+
+
+def _serialize_chat(chat: Chat, source_count: int = 0, message_count: int = 0) -> ChatResponse:
+    merged_config = {**default_chat_config(), **(chat.config or {})}
+    return ChatResponse(
+        id=chat.id,
+        user_id=chat.user_id,
+        title=chat.title,
+        config=ChatConfig.model_validate(merged_config),
+        source_count=source_count,
+        message_count=message_count,
+        created_at=chat.created_at,
+        updated_at=chat.updated_at,
+    )
+
+
+def _get_chat_counts(db: Session, chat_id: str, user_id: str) -> tuple[int, int]:
+    source_count = db.execute(
+        select(func.count(Source.id)).where(
+            Source.chat_id == chat_id,
+            Source.user_id == user_id,
+        )
+    ).scalar_one()
+    message_count = db.execute(
+        select(func.count(Message.id)).where(
+            Message.chat_id == chat_id,
+            Message.user_id == user_id,
+        )
+    ).scalar_one()
+    return int(source_count), int(message_count)
+
+
+@router.get("", response_model=list[ChatResponse], summary="Listar chats del usuario")
+def list_chats(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> list[ChatResponse]:
+    source_counts_subq = (
+        select(Source.chat_id, func.count(Source.id).label("cnt"))
+        .where(Source.user_id == current_user.id)
+        .group_by(Source.chat_id)
+        .subquery()
+    )
+    message_counts_subq = (
+        select(Message.chat_id, func.count(Message.id).label("cnt"))
+        .where(Message.user_id == current_user.id)
+        .group_by(Message.chat_id)
+        .subquery()
+    )
+
+    rows = db.execute(
+        select(
+            Chat,
+            func.coalesce(source_counts_subq.c.cnt, 0).label("source_count"),
+            func.coalesce(message_counts_subq.c.cnt, 0).label("message_count"),
+        )
+        .outerjoin(source_counts_subq, Chat.id == source_counts_subq.c.chat_id)
+        .outerjoin(message_counts_subq, Chat.id == message_counts_subq.c.chat_id)
+        .where(Chat.user_id == current_user.id)
+        .order_by(Chat.updated_at.desc(), Chat.created_at.desc())
+    ).all()
+
+    return [
+        _serialize_chat(chat, source_count=int(src_cnt), message_count=int(msg_cnt))
+        for chat, src_cnt, msg_cnt in rows
+    ]
+
+
+@router.post(
+    "",
+    response_model=ChatResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Crear nuevo espacio de trabajo (chat)",
+)
+def create_chat(
+    payload: ChatCreate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> ChatResponse:
+    config_obj = payload.config if payload.config is not None else ChatConfig(**default_chat_config())
+    chat = Chat(
+        user_id=current_user.id,
+        title=payload.title,
+        config=config_obj.model_dump(),
+    )
+    db.add(chat)
+    db.commit()
+    db.refresh(chat)
+    return _serialize_chat(chat, source_count=0, message_count=0)
+
+
+@router.get("/{chat_id}", response_model=ChatResponse, summary="Obtener detalle de un chat")
+def get_chat(
+    chat: Chat = Depends(get_owned_chat),
+    db: Session = Depends(get_db),
+) -> ChatResponse:
+    src_cnt, msg_cnt = _get_chat_counts(db, chat.id, chat.user_id)
+    return _serialize_chat(chat, source_count=src_cnt, message_count=msg_cnt)
+
+
+@router.patch("/{chat_id}", response_model=ChatResponse, summary="Renombrar un chat")
+def update_chat(
+    payload: ChatUpdate,
+    chat: Chat = Depends(get_owned_chat),
+    db: Session = Depends(get_db),
+) -> ChatResponse:
+    chat.title = payload.title
+    chat.updated_at = datetime.now(timezone.utc)
+    db.commit()
+    db.refresh(chat)
+    src_cnt, msg_cnt = _get_chat_counts(db, chat.id, chat.user_id)
+    return _serialize_chat(chat, source_count=src_cnt, message_count=msg_cnt)
+
+
+@router.patch(
+    "/{chat_id}/config",
+    response_model=ChatResponse,
+    summary="Actualizar parametros RAG del chat",
+)
+def update_chat_config(
+    payload: ChatConfigUpdate,
+    chat: Chat = Depends(get_owned_chat),
+    db: Session = Depends(get_db),
+) -> ChatResponse:
+    current_config = {**default_chat_config(), **(chat.config or {})}
+    updates = payload.model_dump(exclude_unset=True)
+    merged = {**current_config, **updates}
+
+    try:
+        validated = ChatConfig.model_validate(merged)
+    except ValidationError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=exc.errors(),
+        ) from exc
+
+    # Asignar nuevo diccionario para garantizar deteccion de cambio en columnas JSON
+    chat.config = dict(validated.model_dump())
+    chat.updated_at = datetime.now(timezone.utc)
+    db.commit()
+    db.refresh(chat)
+    src_cnt, msg_cnt = _get_chat_counts(db, chat.id, chat.user_id)
+    return _serialize_chat(chat, source_count=src_cnt, message_count=msg_cnt)
+
+
+@router.delete(
+    "/{chat_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Eliminar chat y sus datos asociados",
+)
+def delete_chat(
+    chat: Chat = Depends(get_owned_chat),
+    db: Session = Depends(get_db),
+) -> Response:
+    db.delete(chat)
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

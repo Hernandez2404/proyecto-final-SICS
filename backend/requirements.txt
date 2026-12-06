@@ -1,0 +1,20 @@
+# ==============================================================================
+# Modulo 1: Core FastAPI, SQLAlchemy y Autenticacion JWT
+# ==============================================================================
+fastapi==0.115.6
+uvicorn[standard]==0.32.1
+sqlalchemy==2.0.36
+pydantic[email]==2.10.3
+pydantic-settings==2.7.0
+PyJWT==2.10.1
+passlib==1.7.4
+bcrypt==4.0.1
+python-multipart==0.0.19
+httpx==0.28.1
+
+# ==============================================================================
+# Modulo 2 (se activara al construir pipeline de ingesta y servicio tabular):
+#   pymupdf4llm, python-docx, markitdown, trafilatura, pandas, openpyxl
+# Modulo 3 (se activara al construir adaptador RAG R2 hibrido y clientes LLM):
+#   openai, google-genai, tiktoken, numpy, scikit-learn
+# ==============================================================================

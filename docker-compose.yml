@@ -1,0 +1,58 @@
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: sics_rag_backend
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      - DATABASE_URL=${DATABASE_URL:-sqlite:////app/data/db/app.db}
+      - STORAGE_DIR=${STORAGE_DIR:-/app/data/storage}
+      - VECTOR_DB_DIR=${VECTOR_DB_DIR:-/app/data/vector_db}
+      - UVICORN_WORKERS=${UVICORN_WORKERS:-1}
+    expose:
+      - "8000"
+    volumes:
+      - ./data/db:/app/data/db
+      - ./data/storage:/app/data/storage
+      - ./data/vector_db:/app/data/vector_db
+    mem_limit: 4g
+    cpus: 2.5
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    networks:
+      - sics_net
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      args:
+        VITE_API_URL: ${VITE_API_URL:-/api}
+    container_name: sics_rag_frontend
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    mem_limit: 512m
+    cpus: 1.0
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/nginx-health"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    networks:
+      - sics_net
+
+networks:
+  sics_net:
+    driver: bridge
