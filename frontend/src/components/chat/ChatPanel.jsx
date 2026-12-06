@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { LatentField } from "../ui/LatentField.jsx";
 import { CircleAlert, FileChartColumn, Info, Menu, MessageCircleQuestion, PanelRightOpen, RotateCcw } from "lucide-react";
 import { api } from "../../lib/api.js";
 import { useToast } from "../ui/Toast.jsx";
@@ -28,12 +29,24 @@ const MODE_OPTIONS = [
   },
 ];
 
-export function ChatPanel({ chat, onOpenSidebar, onOpenPanel, onTouched, showSidebarButton, showPanelButton }) {
+export function ChatPanel({ chat, onOpenSidebar, onOpenPanel, onTouched, showSidebarButton, showPanelButton, sources }) {
   const toast = useToast();
   const [messages, setMessages] = useState([]);
   const [loadState, setLoadState] = useState("loading"); // loading | ready | unavailable | error
   const [loadError, setLoadError] = useState(null);
   const [pending, setPending] = useState(null);
+  const [citedFlash, setCitedFlash] = useState(null);
+
+  // Constelaciones del fondo = fuentes indexadas reales del chat (tamano segun chunk_count).
+  const fieldDocs = useMemo(
+    () =>
+      sources
+        ? sources
+            .filter((s) => s.status === "indexed")
+            .map((s) => ({ id: s.id, name: s.original_name, size: s.chunk_count }))
+        : null,
+    [sources],
+  );
   const [draft, setDraft] = useState("");
   const [mode, setMode] = useState(chat.config?.output_mode || "chat");
   const scrollRef = useRef(null);
@@ -93,11 +106,13 @@ export function ChatPanel({ chat, onOpenSidebar, onOpenPanel, onTouched, showSid
         local: "sending",
       };
       setMessages((list) => [...list, temp]);
-      setPending({ mode: sendMode });
+      setPending({ mode: sendMode, content });
       setDraft("");
       try {
         const res = await api.sendMessage(chat.id, content, sendMode);
         setMessages((list) => [...list.filter((m) => m.id !== tempId), res.user_message, res.assistant_message]);
+        const cited = [...new Set((res.assistant_message?.citations || []).map((c) => c.source_id))];
+        if (cited.length) setCitedFlash({ ids: cited, at: Date.now() });
         if (loadState !== "ready") setLoadState("ready");
         onTouched?.();
       } catch (err) {
@@ -128,7 +143,35 @@ export function ChatPanel({ chat, onOpenSidebar, onOpenPanel, onTouched, showSid
   const isEmpty = loadState !== "loading" && messages.length === 0 && !pending;
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div className="relative flex h-full min-h-0 flex-col">
+      {/* Fondo 3D: la consulta que se escribe busca en las fuentes; al enviar, recupera; al
+          responder, se iluminan las fuentes citadas. Sin etiquetas para no competir con el texto. */}
+      <LatentField
+        className="pointer-events-none absolute inset-0 -z-10 size-full"
+        docs={fieldDocs}
+        query={pending ? pending.content : draft}
+        intensity={pending ? 2 : draft.trim() ? 1 : 0}
+        k={chat.config?.top_k ?? 5}
+        alpha={alpha}
+        labels={false}
+        idleProbe={false}
+        highlight={citedFlash}
+        dust={80}
+        presence={1.7}
+        quietZone={400}
+        nebula
+        spread={0.46}
+        spreadY={0.42}
+      />
+      {/* Velo suave tras la columna de lectura: el campo se ve completo en los margenes. */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 -z-10"
+        style={{
+          background:
+            "radial-gradient(ellipse 30% 70% at 50% 50%, rgba(13,11,38,0.28), transparent 85%), radial-gradient(ellipse 90% 95% at 50% 50%, transparent 65%, rgba(13,11,38,0.6) 100%)",
+        }}
+      />
       <header className="relative z-10 flex shrink-0 flex-wrap items-center gap-x-2 gap-y-2.5 border-b border-line bg-void/75 px-3 py-2.5 backdrop-blur-md sm:h-16 sm:flex-nowrap sm:gap-3 sm:px-6 sm:py-0">
         {showSidebarButton && (
           <button type="button" onClick={onOpenSidebar} className={iconBtn} aria-label="Abrir lista de chats">

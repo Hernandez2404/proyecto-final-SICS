@@ -222,7 +222,7 @@ function SourceRow({ source, onPreview, onDelete }) {
   );
 }
 
-export function SourcesPanel({ chat, onSourcesChanged, onCountChange }) {
+export function SourcesPanel({ chat, onSourcesChanged, onListChange }) {
   const toast = useToast();
   const [sources, setSources] = useState([]);
   const [state, setState] = useState("loading"); // loading | ready | unavailable | error
@@ -260,9 +260,10 @@ export function SourcesPanel({ chat, onSourcesChanged, onCountChange }) {
     load();
   }, [load]);
 
+  // La lista se comparte con el chat: sus fuentes indexadas dibujan el campo latente de fondo.
   useEffect(() => {
-    onCountChange?.(sources.length);
-  }, [sources.length, onCountChange]);
+    if (state === "ready") onListChange?.(chat.id, sources);
+  }, [chat.id, sources, state, onListChange]);
 
   // Si alguna fuente queda en "pending", se consulta de nuevo hasta que cambie.
   const hasPending = sources.some((s) => s.status === "pending");
