@@ -19,12 +19,12 @@ from app.services.ingestion_service import (
     IngestionError,
     convert_file_to_markdown,
     delete_source_files,
-    estimate_chunk_count,
     get_chat_storage_dir,
     ingest_url_to_markdown,
     read_markdown_safe,
     sanitize_filename,
 )
+from app.services.rag_adapter import get_rag_service
 
 router = APIRouter(prefix="/chats/{chat_id}/sources", tags=["sources"])
 
@@ -175,10 +175,20 @@ async def upload_source(
         chunk_size = int(chat_cfg.get("chunk_size", settings.RAG_DEFAULT_CHUNK_SIZE))
         chunk_overlap = int(chat_cfg.get("chunk_overlap", settings.RAG_DEFAULT_CHUNK_OVERLAP))
 
+        rag_result = get_rag_service().index_markdown(
+            user_id=chat.user_id,
+            chat_id=chat.id,
+            source_id=source.id,
+            source_name=original_name,
+            markdown_text=markdown_text,
+            chunk_size=chunk_size,
+            chunk_overlap=chunk_overlap,
+        )
+
         source.source_type = source_type
         source.markdown_path = str(markdown_path)
         source.tabular_summary_json = tabular_summary
-        source.chunk_count = estimate_chunk_count(markdown_text, chunk_size, chunk_overlap)
+        source.chunk_count = int(rag_result.get("chunk_count", 0))
         source.status = "indexed"
         source.error_message = None
     except IngestionError as exc:
@@ -219,6 +229,24 @@ def ingest_url_source(
     chunk_size = int(chat_cfg.get("chunk_size", settings.RAG_DEFAULT_CHUNK_SIZE))
     chunk_overlap = int(chat_cfg.get("chunk_overlap", settings.RAG_DEFAULT_CHUNK_OVERLAP))
 
+    try:
+        rag_result = get_rag_service().index_markdown(
+            user_id=chat.user_id,
+            chat_id=chat.id,
+            source_id=source_id,
+            source_name=normalized_url[:500],
+            markdown_text=markdown_text,
+            chunk_size=chunk_size,
+            chunk_overlap=chunk_overlap,
+        )
+        indexed_chunks = int(rag_result.get("chunk_count", 0))
+        source_status = "indexed"
+        err_msg = None
+    except Exception as exc:
+        indexed_chunks = 0
+        source_status = "error"
+        err_msg = f"Contenido extraido pero fallo la indexacion RAG: {exc}"
+
     source = Source(
         id=source_id,
         chat_id=chat.id,
@@ -228,9 +256,9 @@ def ingest_url_source(
         original_path=normalized_url[:1000],
         markdown_path=str(markdown_path),
         tabular_summary_json=None,
-        status="indexed",
-        error_message=None,
-        chunk_count=estimate_chunk_count(markdown_text, chunk_size, chunk_overlap),
+        status=source_status,
+        error_message=err_msg,
+        chunk_count=indexed_chunks,
     )
     db.add(source)
     chat.updated_at = datetime.now(timezone.utc)
@@ -275,6 +303,10 @@ def delete_source(
     db: Session = Depends(get_db),
 ) -> Response:
     source = _get_owned_source(db, chat, source_id)
+    try:
+        get_rag_service().delete_source(chat.user_id, chat.id, source.id)
+    except Exception:
+        pass
     delete_source_files(source.original_path, source.markdown_path)
     db.delete(source)
     chat.updated_at = datetime.now(timezone.utc)
