@@ -31,3 +31,13 @@ class User(Base):
     chats = relationship("Chat", back_populates="owner", cascade="all, delete-orphan")
     sources = relationship("Source", back_populates="owner", cascade="all, delete-orphan")
     messages = relationship("Message", back_populates="owner", cascade="all, delete-orphan")
+    provider_credentials = relationship(
+        "UserProviderCredential",
+        back_populates="owner",
+        cascade="all, delete-orphan",
+    )
+    chat_api_keys = relationship(
+        "ChatApiKey",
+        back_populates="owner",
+        cascade="all, delete-orphan",
+    )

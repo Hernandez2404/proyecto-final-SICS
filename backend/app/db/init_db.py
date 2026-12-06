@@ -7,7 +7,7 @@ from app.db.base import Base
 from app.db.session import engine
 
 # Importar todos los modelos para asegurar su registro en Base.metadata
-from app.models import Chat, Message, Source, User  # noqa: F401
+from app.models import Chat, ChatApiKey, Message, Source, User, UserProviderCredential  # noqa: F401
 
 
 def ensure_data_directories() -> None:

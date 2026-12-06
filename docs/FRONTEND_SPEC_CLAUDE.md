@@ -132,7 +132,11 @@ Todas las rutas requieren JWT. El backend aplica aislamiento estricto por `user_
   "temperature": 0.2,
   "output_mode": "chat",
   "system_role": "Analista documental experto",
-  "hybrid_alpha": 0.65
+  "hybrid_alpha": 0.65,
+  "llm_source": "server",
+  "llm_provider": "deepseek",
+  "llm_model": "deepseek-v4-pro",
+  "llm_credential_id": null
 }
 ```
 Rangos y validaciones obligatorias:
@@ -144,6 +148,10 @@ Rangos y validaciones obligatorias:
 - `output_mode`: `"chat"` | `"report"` (default `"chat"`)
 - `system_role`: string `3..300` chars (default `"Analista documental experto"`)
 - `hybrid_alpha`: float `0.0..1.0` (default `0.65`, ponderacion densa vs lexica TF-IDF del motor R2 Hibrido)
+- `llm_source`: `"server"` | `"user"` (default `"server"`)
+- `llm_provider`: `"deepseek"` | `"gemini"` | `"openai"` | `"openai_compatible"` (con `llm_source="server"` solo `"deepseek"` | `"gemini"`)
+- `llm_model`: string `2..120` chars (default `"deepseek-v4-pro"`)
+- `llm_credential_id`: UUID de `/api/providers` (obligatorio solo si `llm_source="user"`, `null` si `"server"`)
 
 #### `GET /api/chats` `[ACTIVO - Modulo 1]`
 - Lista los chats del usuario autenticado ordenados por `updated_at DESC`.
@@ -322,14 +330,18 @@ Todas las rutas requieren JWT y verifican propiedad del `chat_id`.
 
 #### `POST /api/chats/{chat_id}/messages`
 - Envia una consulta puntual (`output_mode: "chat"`) o solicita un reporte estructurado (`output_mode: "report"`).
+- **Autenticacion dual:** acepta `Authorization: Bearer <jwt>` (interfaz web) o `X-API-Key: sics_chat_...` (consumo externo directo contra este chat; rate limit `30 req/min` -> `429`).
 - **Body JSON:**
   ```json
   {
     "content": "Genera un reporte ejecutivo de demanda y quiebres de stock.",
-    "output_mode": "report"
+    "output_mode": "report",
+    "history": [
+      { "role": "user", "content": "Contexto previo opcional para llamadas externas" }
+    ]
   }
   ```
-  (`output_mode` es opcional; si es `null` o se omite, el backend usa `chat.config.output_mode`).
+  (`output_mode` y `history` son opcionales; si `output_mode` es `null`, usa `chat.config.output_mode`.)
 - **201 Created:**
   ```json
   {
@@ -444,6 +456,29 @@ Todas las rutas requieren JWT, aplican aislamiento estricto por `(user_id, chat_
   }
   ```
 - **Errores:** `404` (chat ajeno), `422` (validacion), `429` (limite de frecuencia), `501` (motor sin `export_index`), `502` (error de embeddings).
+
+---
+
+### 3.7 Proveedores Externos y Catalogo de Modelos (`/api/providers`) `[ACTIVO]`
+
+Ver guia paso a paso de implementacion UI en `docs/CLAUDE_PROVIDERS_AND_CHAT_API_GUIDE.md`.
+
+- `GET /api/providers/models` (JWT): devuelve `server_models[]` (modelos activos de las claves por defecto del servidor) y `user_credentials[]` (credenciales cifradas del usuario con `key_hint`, nunca el secreto).
+- `POST /api/providers` (JWT, `201`): guarda credencial cifrada (`label`, `provider`: `deepseek|gemini|openai|openai_compatible`, `api_key`, `base_url` obligatorio en `openai_compatible` con proteccion anti-SSRF).
+- `PATCH /api/providers/{credential_id}` (JWT, `200`): actualiza etiqueta, clave o `base_url`.
+- `DELETE /api/providers/{credential_id}` (JWT, `204`): elimina credencial y restaura chats vinculados a `llm_source="server"`.
+- `POST /api/providers/{credential_id}/models` (JWT, `200`): prueba conexion contra el proveedor y devuelve la lista viva `models[]`.
+
+---
+
+### 3.8 API Key por Chat (`/api/chats/{chat_id}/api-key`) `[ACTIVO]`
+
+Permite consultar directamente `POST /api/chats/{chat_id}/messages` desde cualquier app externa usando `X-API-Key: sics_chat_...`.
+
+- `GET /api/chats/{chat_id}/api-key` (JWT): devuelve estado (`exists`, `endpoint_path`, `key_prefix`, `is_active`, `save_history`, `request_count`, `last_used_at`, `created_at`).
+- `POST /api/chats/{chat_id}/api-key` (JWT, `201`): genera o rota la key y devuelve `api_key` completo **una sola vez** (body opcional `{ "save_history": false }`).
+- `PATCH /api/chats/{chat_id}/api-key` (JWT, `200`): pausa/activa (`is_active`) o alterna `save_history`.
+- `DELETE /api/chats/{chat_id}/api-key` (JWT, `204`): revoca y elimina la key del chat.
 
 ---
 

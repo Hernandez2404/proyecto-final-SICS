@@ -19,11 +19,21 @@ class CitationItem(BaseModel):
     verified: bool = True
 
 
+class HistoryTurn(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(..., min_length=1, max_length=4000)
+
+
 class ChatQueryRequest(BaseModel):
     content: str = Field(..., min_length=1, max_length=8000, description="Pregunta o instruccion del usuario")
     output_mode: Literal["chat", "report"] | None = Field(
         default=None,
         description="Sobrescribe temporalmente el modo de salida configurado en el chat.",
+    )
+    history: list[HistoryTurn] | None = Field(
+        default=None,
+        max_length=10,
+        description="Historial opcional enviado por clientes externos (X-API-Key) cuando save_history=false.",
     )
 
 

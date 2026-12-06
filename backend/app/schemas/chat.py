@@ -3,6 +3,9 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+LLMSourceType = Literal["server", "user"]
+LLMProviderType = Literal["deepseek", "gemini", "openai", "openai_compatible"]
+
 
 class ChatConfig(BaseModel):
     ingestion_mode: Literal["script", "llm"] = Field(
@@ -49,6 +52,24 @@ class ChatConfig(BaseModel):
         le=1.0,
         description="Peso de la senal densa en la busqueda hibrida R2 (0.65 densa + 0.35 lexica TF-IDF).",
     )
+    llm_source: LLMSourceType = Field(
+        default="server",
+        description="Origen de la API key LLM: 'server' (claves por defecto de la VM) o 'user' (credencial propia).",
+    )
+    llm_provider: LLMProviderType = Field(
+        default="deepseek",
+        description="Proveedor LLM activo para este chat.",
+    )
+    llm_model: str = Field(
+        default="deepseek-v4-pro",
+        min_length=2,
+        max_length=120,
+        description="Identificador del modelo LLM (ej. 'deepseek-v4-pro', 'gemini-4-hydrogen', 'gpt-4o-mini').",
+    )
+    llm_credential_id: str | None = Field(
+        default=None,
+        description="ID de la credencial en /api/providers cuando llm_source es 'user'.",
+    )
 
     @field_validator("system_role")
     @classmethod
@@ -58,10 +79,24 @@ class ChatConfig(BaseModel):
             raise ValueError("system_role debe tener al menos 3 caracteres.")
         return cleaned
 
+    @field_validator("llm_model")
+    @classmethod
+    def clean_llm_model(cls, value: str) -> str:
+        cleaned = value.strip()
+        if len(cleaned) < 2:
+            raise ValueError("llm_model debe tener al menos 2 caracteres.")
+        return cleaned
+
     @model_validator(mode="after")
-    def validate_overlap_vs_chunk_size(self) -> "ChatConfig":
+    def validate_config_rules(self) -> "ChatConfig":
         if self.chunk_overlap >= self.chunk_size:
             raise ValueError("chunk_overlap debe ser estrictamente menor que chunk_size.")
+        if self.llm_source == "user" and not self.llm_credential_id:
+            raise ValueError("llm_credential_id es obligatorio cuando llm_source es 'user'.")
+        if self.llm_source == "server":
+            if self.llm_provider not in {"deepseek", "gemini"}:
+                raise ValueError("Con llm_source='server', llm_provider debe ser 'deepseek' o 'gemini'.")
+            self.llm_credential_id = None
         return self
 
 
@@ -74,6 +109,10 @@ class ChatConfigUpdate(BaseModel):
     output_mode: Literal["chat", "report"] | None = None
     system_role: str | None = Field(default=None, min_length=3, max_length=300)
     hybrid_alpha: float | None = Field(default=None, ge=0.0, le=1.0)
+    llm_source: LLMSourceType | None = None
+    llm_provider: LLMProviderType | None = None
+    llm_model: str | None = Field(default=None, min_length=2, max_length=120)
+    llm_credential_id: str | None = None
 
 
 class ChatCreate(BaseModel):

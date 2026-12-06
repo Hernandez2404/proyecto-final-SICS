@@ -14,6 +14,12 @@ def utc_now() -> datetime:
 
 
 def default_chat_config() -> dict[str, Any]:
+    default_provider = settings.LLM_PROVIDER.strip().lower()
+    if default_provider not in {"deepseek", "gemini"}:
+        default_provider = "deepseek"
+    default_model = (
+        settings.GEMINI_LLM_MODEL if default_provider == "gemini" else settings.DEEPSEEK_MODEL
+    )
     return {
         "ingestion_mode": "script",
         "chunk_size": settings.RAG_DEFAULT_CHUNK_SIZE,
@@ -23,6 +29,10 @@ def default_chat_config() -> dict[str, Any]:
         "output_mode": "chat",
         "system_role": "Analista documental experto",
         "hybrid_alpha": settings.RAG_HYBRID_ALPHA,
+        "llm_source": "server",
+        "llm_provider": default_provider,
+        "llm_model": default_model,
+        "llm_credential_id": None,
     }
 
 
@@ -64,3 +74,9 @@ class Chat(Base):
     owner = relationship("User", back_populates="chats")
     sources = relationship("Source", back_populates="chat", cascade="all, delete-orphan")
     messages = relationship("Message", back_populates="chat", cascade="all, delete-orphan")
+    api_key = relationship(
+        "ChatApiKey",
+        back_populates="chat",
+        uselist=False,
+        cascade="all, delete-orphan",
+    )
