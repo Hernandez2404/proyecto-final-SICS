@@ -102,7 +102,11 @@ class TestPdfIngestionResilience(unittest.TestCase):
             )
 
             with test_session() as db:
-                user = User(email="recover@test.local", password_hash="hash")
+                user = User(
+                    username="recover_user",
+                    email="recover@test.local",
+                    password_hash="hash",
+                )
                 db.add(user)
                 db.flush()
                 chat = Chat(user_id=user.id, title="Test Chat")
