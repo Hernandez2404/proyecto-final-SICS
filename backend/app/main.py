@@ -7,6 +7,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 
 from app.api.routes import auth, chat_api_keys, chats, health, messages, providers, sources, vector_space
 from app.core.config import settings
+from app.core.cors import ChatMessagesExternalCorsMiddleware
 from app.db.init_db import init_db, recover_stuck_pending_sources
 
 logging.basicConfig(
@@ -50,6 +51,11 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+)
+# Se registra despues de CORSMiddleware para interceptar primero peticiones externas a POST /api/chats/{id}/messages
+app.add_middleware(
+    ChatMessagesExternalCorsMiddleware,
+    allowed_app_origins=settings.cors_origins_list,
 )
 
 app.include_router(health.router, prefix="/api")

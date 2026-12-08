@@ -2,6 +2,7 @@
 .env
 .env.*
 data/
+entrega/
 storage/
 vector_db/
 frontend/node_modules

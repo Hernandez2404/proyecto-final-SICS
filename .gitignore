@@ -66,8 +66,9 @@ yarn-debug.log*
 pnpm-debug.log*
 
 # ==============================================================================
-# Docker / Logs / Sistema operativo / IDEs
+# Docker / Logs / Sistema operativo / IDEs / Archivos locales de entrega
 # ==============================================================================
+entrega/
 *.log
 logs/
 .DS_Store
