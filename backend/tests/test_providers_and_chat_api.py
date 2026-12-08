@@ -310,7 +310,7 @@ class TestProvidersAndChatApiKey(unittest.TestCase):
         )
 
     def test_external_cors_for_chat_messages_only(self) -> None:
-        h1, cid1 = self._register_and_create_chat("corsuser", "cors@test.local")
+        h1, cid1 = self._create_user_and_chat("corsuser", "cors@test.local")
         created = self.client.post(f"/api/chats/{cid1}/api-key", headers=h1, json={"save_history": False})
         self.assertEqual(created.status_code, 201)
         raw_key = created.json()["api_key"]
