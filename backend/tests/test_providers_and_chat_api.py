@@ -309,6 +309,58 @@ class TestProvidersAndChatApiKey(unittest.TestCase):
             401,
         )
 
+    def test_external_cors_for_chat_messages_only(self) -> None:
+        h1, cid1 = self._register_and_create_chat("corsuser", "cors@test.local")
+        created = self.client.post(f"/api/chats/{cid1}/api-key", headers=h1, json={"save_history": False})
+        self.assertEqual(created.status_code, 201)
+        raw_key = created.json()["api_key"]
+
+        # 1. Preflight OPTIONS desde origen externo arbitrario y desde file:// (Origin: null) -> 204 con ACAO: *
+        for origin in ("https://cliente-externo.example", "http://127.0.0.1:5500", "null"):
+            pre = self.client.options(
+                f"/api/chats/{cid1}/messages",
+                headers={
+                    "Origin": origin,
+                    "Access-Control-Request-Method": "POST",
+                    "Access-Control-Request-Headers": "content-type, x-api-key",
+                },
+            )
+            self.assertEqual(pre.status_code, 204, pre.text)
+            self.assertEqual(pre.headers.get("access-control-allow-origin"), "*")
+            self.assertIn("X-API-Key", pre.headers.get("access-control-allow-headers", ""))
+
+        # 2. POST real desde origen externo -> 201 con Access-Control-Allow-Origin: *
+        with patch("app.services.llm_service._invoke_with_fallback", return_value=("Hola CORS", "deepseek-v4-pro")):
+            post_ok = self.client.post(
+                f"/api/chats/{cid1}/messages",
+                headers={"Origin": "null", "X-API-Key": raw_key},
+                json={"content": "Prueba desde archivo local"},
+            )
+        self.assertEqual(post_ok.status_code, 201, post_ok.text)
+        self.assertEqual(post_ok.headers.get("access-control-allow-origin"), "*")
+
+        # 3. Error 401 con clave invalida desde origen externo tambien incluye ACAO: * para mostrar el error real
+        post_err = self.client.post(
+            f"/api/chats/{cid1}/messages",
+            headers={"Origin": "http://127.0.0.1:5500", "X-API-Key": "sics_chat_invalida"},
+            json={"content": "Clave mala"},
+        )
+        self.assertEqual(post_err.status_code, 401)
+        self.assertEqual(post_err.headers.get("access-control-allow-origin"), "*")
+
+        # 4. Otros metodos (GET /messages) y otras rutas (/providers) siguen bloqueados para origenes externos
+        pre_get = self.client.options(
+            f"/api/chats/{cid1}/messages",
+            headers={"Origin": "https://cliente-externo.example", "Access-Control-Request-Method": "GET"},
+        )
+        self.assertEqual(pre_get.status_code, 400)
+
+        pre_providers = self.client.options(
+            "/api/providers",
+            headers={"Origin": "https://cliente-externo.example", "Access-Control-Request-Method": "POST"},
+        )
+        self.assertEqual(pre_providers.status_code, 400)
+
 
 if __name__ == "__main__":
     unittest.main()
