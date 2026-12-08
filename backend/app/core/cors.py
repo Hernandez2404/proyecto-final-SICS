@@ -72,8 +72,10 @@ class ChatMessagesExternalCorsMiddleware:
             async def send_with_cors(message: Message) -> None:
                 if message["type"] == "http.response.start":
                     resp_headers = MutableHeaders(scope=message)
-                    if "access-control-allow-origin" not in resp_headers:
-                        resp_headers["Access-Control-Allow-Origin"] = "*"
+                    # Nunca combinar ACAO: * con Access-Control-Allow-Credentials: true
+                    if "access-control-allow-credentials" in resp_headers:
+                        del resp_headers["access-control-allow-credentials"]
+                    resp_headers["Access-Control-Allow-Origin"] = "*"
                     if "access-control-expose-headers" not in resp_headers:
                         resp_headers["Access-Control-Expose-Headers"] = "Retry-After"
                 await send(message)

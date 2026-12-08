@@ -310,7 +310,7 @@ class TestProvidersAndChatApiKey(unittest.TestCase):
         )
 
     def test_external_cors_for_chat_messages_only(self) -> None:
-        h1, cid1 = self._create_user_and_chat("corsuser", "cors@test.local")
+        h1, cid1 = self._create_user_and_chat("corsuser", "cors_u1@unal.edu.co")
         created = self.client.post(f"/api/chats/{cid1}/api-key", headers=h1, json={"save_history": False})
         self.assertEqual(created.status_code, 201)
         raw_key = created.json()["api_key"]
@@ -338,6 +338,7 @@ class TestProvidersAndChatApiKey(unittest.TestCase):
             )
         self.assertEqual(post_ok.status_code, 201, post_ok.text)
         self.assertEqual(post_ok.headers.get("access-control-allow-origin"), "*")
+        self.assertIsNone(post_ok.headers.get("access-control-allow-credentials"))
 
         # 3. Error 401 con clave invalida desde origen externo tambien incluye ACAO: * para mostrar el error real
         post_err = self.client.post(
