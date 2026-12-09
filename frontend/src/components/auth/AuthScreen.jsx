@@ -323,7 +323,7 @@ export function AuthScreen() {
                     name: "username",
                     autoComplete: "username",
                     autoFocus: true,
-                    placeholder: "andres_sics",
+                    placeholder: "usuario",
                     maxLength: 50,
                     value: regForm.username,
                     onChange: (e) => setRegForm((f) => ({ ...f, username: e.target.value })),
